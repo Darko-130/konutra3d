@@ -8,6 +8,10 @@ Regler für Körper und Gesicht, direktes Formen mit der Maus, Vorlagen,
 Zufallsfiguren, Bewegungen, Undo, Speichern, Laden und GLB-Export mit Skelett.
 Die Oberfläche gibt es auf Englisch und Deutsch.
 
+![Reiter „Gesicht“ mit Reglern und Nahansicht des Kopfes](docs/face.png)
+
+![Reiter „Bewegung“ mit rennender Figur](docs/motion.png)
+
 ## Voraussetzungen
 
 - Rust ab 1.97.1 (<https://rustup.rs>)

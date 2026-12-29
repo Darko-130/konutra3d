@@ -9,6 +9,10 @@ user interface is available in English and German.
 
 Status: **milestone 7**.
 
+![Face tab with sliders and a close-up of the head](docs/face.png)
+
+![Motion tab with a running figure](docs/motion.png)
+
 ## Requirements
 
 - Rust 1.97.1 or later (<https://rustup.rs>)
