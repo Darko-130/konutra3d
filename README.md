@@ -1,1 +1,162 @@
-# konutra3d
+# Konutra3D
+
+*[Deutsch](README.de.md)*
+
+A desktop app for Linux (Wayland and X11) for shaping 3D human characters. It
+offers sliders for body and face, direct shaping with the mouse, presets, random
+figures, motions, undo, saving and loading, and GLB export with a skeleton. The
+user interface is available in English and German.
+
+Status: **milestone 7**.
+
+## Requirements
+
+- Rust 1.97.1 or later (<https://rustup.rs>)
+- A GPU with a Vulkan driver
+- System packages on Ubuntu/Debian:
+
+  ```sh
+  sudo apt install build-essential pkg-config libwayland-dev libxkbcommon-dev \
+      libxkbcommon-x11-0 libx11-6 libxcursor1 libxi6 libxrandr2 \
+      libvulkan1 mesa-vulkan-drivers
+  ```
+
+  `mesa-vulkan-drivers` is for AMD and Intel. For NVIDIA, Vulkan comes with the
+  vendor's driver.
+
+File dialogs use the desktop portal (`xdg-desktop-portal`, included with GNOME and
+KDE) or fall back to `zenity`.
+
+## Running
+
+```sh
+git clone https://github.com/Darko-130/konutra3d.git
+cd konutra3d
+cargo run
+```
+
+On Wayland, `WAYLAND_DISPLAY= cargo run` forces X11 (XWayland).
+
+## Controls
+
+| Input | Effect |
+|---|---|
+| Left-drag on the body | Shape the highlighted zone; a hint names the sliders |
+| Left-drag beside it, or right-drag | Rotate |
+| Middle-drag or Shift + drag | Pan |
+| Mouse wheel | Zoom |
+| `1`–`7` | Full body, face, upper body, legs, side, back, face profile |
+| “Body” / “Face” / “Motion” | Switch the group of sliders; the camera follows |
+| “Presets” | Use one of nine ready-made figures |
+| “Random” | Randomise the whole figure, only the body or only the face |
+| Drag a slider | Change the shape; numbers can also be typed in |
+| Double-click a slider name | Reset the slider |
+| `Space` in the “Motion” tab | Pause and resume |
+| “Symmetric” off | Shape arms, legs, eyes, cheeks and ears per side |
+| `Ctrl+Z`, `Ctrl+Shift+Z` or `Ctrl+Y` | Undo, redo |
+| `Ctrl+N`, `Ctrl+O`, `Ctrl+S`, `Ctrl+Shift+S` | New, open, save, save as |
+| `Ctrl+E` | Export as GLB |
+| `Ctrl+G` | Export for Godot |
+| “Reset section” | Reset all sliders of a section |
+| “English” / “Deutsch” at the bottom | Switch the language |
+
+“New”, “Open” and closing the window ask first if there are unsaved changes.
+Presets and random figures can be undone.
+
+The app starts in English and remembers the chosen language in
+`~/.config/konutra3d/language` (or below `$XDG_CONFIG_HOME`).
+
+## Motions
+
+The “Motion” tab plays standing, walking, running, jumping, crouching, sitting and
+waving. Seven sliders change the style, such as pace, step length or posture. They
+belong to the figure and are saved with it.
+
+The motions are computed, not recorded. Steps depend on the leg length, and the
+feet stay on the floor. Creating your own keyframe animations is not supported.
+
+Both exports contain all motions, named `Idle`, `Walk`, `Run`, `Jump`, `Crouch`,
+`Sit` and `Wave`. The figure moves on the spot. For walking and running the editor
+shows the matching speed in m/s: moved at this speed in a game, the feet do not
+slide. In Godot all of them loop except `Jump`.
+
+## Structure
+
+| Crate | Purpose |
+|---|---|
+| `character-core` | Slider values, presets, random figures, morphing, skeleton, motions, zones, undo, file format and languages, without Bevy |
+| `glb-export` | Writes a figure as GLB |
+| `editor-app` | Rendering, camera and user interface |
+| `asset-baker` | Converts MakeHuman data into `assets/*.bin` |
+
+Interface texts are written in both languages side by side, as in
+`lang.pick("Save", "Speichern")`.
+
+## File format
+
+Figures are stored as versioned JSON. Every slider has a fixed name and a value
+from −1 to 1; paired sliders have `left` and `right` from the figure's point of
+view. Numbers are stored without loss, so a loaded figure is exactly the saved one.
+The editor rejects files with an unknown version. Files do not depend on the
+language of the interface.
+
+## GLB export
+
+The file contains the figure in its rest pose with normals and UVs, in metres, Y up,
+facing +Z. Topology, UVs and bones are the same for every figure. The joints of the
+163 bones (including fingers, toes and face) move with the proportions. Each vertex
+is attached to at most four bones. Body, eyes, teeth and tongue have separate grey
+materials.
+
+For every bone, Y points to the next joint, and it bends around X.
+
+## Godot
+
+“For Godot …” writes a GLB file for Godot 4 and an `.import` file next to it. Both
+belong in the project together, so it is easiest to export straight into it.
+
+- 56 bones with the names from Godot's `SkeletonProfileHumanoid`, three materials
+  (body, eyes, mouth). Single toes, facial bones and twist bones are left out; jaw
+  and eyes remain movable.
+- On import Godot puts the figure into a T-pose and names the skeleton
+  `%GeneralSkeleton`. Animations imported with the same profile then fit every
+  figure.
+- An existing `.import` file is left unchanged when you export again.
+- Animation sources need shoulder bones, as the profile requires. Otherwise the
+  arms end up in the wrong position.
+- If “Fix Silhouette” is enabled for the animation source, add `LeftFoot` and
+  `RightFoot` to its filter. Otherwise the toes point downwards.
+
+## Checks
+
+```sh
+cargo build
+cargo test
+cargo clippy --all-targets
+```
+
+If `blender` is installed, one test imports the export there and bends a knee.
+Without Blender it is skipped. On Ubuntu, Blender also needs `python3-numpy` for
+this. Another test checks the import in Godot if `godot` is in the path.
+
+## Assets and licence
+
+`assets/base_mesh.bin` (base mesh `hm08`), `assets/targets.bin` (470 morph targets)
+and `assets/skeleton.bin` (skeleton and weights) come from
+[MakeHuman](https://github.com/makehumancommunity/makehuman), commit
+`a8bc2d54ff0ac92e78ff71431b1023eda42bf482`, files
+`makehuman/data/3dobjs/base.obj`, `makehuman/data/targets/`,
+`makehuman/data/rigs/default.mhskel` and `default_weights.mhw`. MakeHuman has
+released its assets under **CC0 1.0**; the text is in
+`assets/licenses/MakeHuman-CC0-1.0.md`. MakeHuman's program code is licensed under
+the AGPL and is not used here.
+
+Body, eyes, teeth and tongue are included. The helper geometry for clothes and hair
+is left out, as are the child and genital targets. The targets in use are listed in
+`crates/character-core/src/morph.rs`. To regenerate the files:
+
+```sh
+git clone https://github.com/makehumancommunity/makehuman.git
+git -C makehuman checkout a8bc2d54ff0ac92e78ff71431b1023eda42bf482
+cargo run -p asset-baker -- makehuman assets
+```

@@ -1,0 +1,372 @@
+//! Writes a figure with its skeleton as GLB (binary glTF 2.0).
+//!
+//! Dimensions in metres, Y points up, the figure faces +Z, as glTF specifies.
+//! Topology, UVs and bones are the same for every figure.
+
+mod animation;
+mod godot;
+mod rig;
+
+pub use godot::import_settings as godot_import_settings;
+
+use character_core::{
+    Character, Morpher,
+    animation::Animator,
+    mesh::{BaseMesh, Part, bounds},
+};
+use glam::{Mat3, Mat4, Quat, Vec3};
+use rig::Rig;
+use serde_json::{Value, json};
+use std::collections::HashMap;
+
+const UNSIGNED_SHORT: u32 = 5123;
+const UNSIGNED_INT: u32 = 5125;
+const FLOAT: u32 = 5126;
+
+const ARRAY_BUFFER: u32 = 34962;
+const ELEMENT_ARRAY_BUFFER: u32 = 34963;
+
+/// All bones, including those for facial expressions and single toes.
+pub fn to_glb(morpher: &Morpher, character: &Character, name: &str) -> Vec<u8> {
+    let rig = Rig::full(morpher.skeleton());
+    let groups = rig::separate(&morpher.base().parts);
+    write(morpher, character, name, &rig, &groups, "")
+}
+
+/// Compact skeleton with the bone names of Godot's humanoid profile.
+pub fn to_godot_glb(morpher: &Morpher, character: &Character, name: &str) -> Vec<u8> {
+    let rig = Rig::humanoid(morpher.skeleton());
+    let groups = rig::grouped(&morpher.base().parts);
+    // Godot recognises loops by this suffix and removes it on import.
+    write(morpher, character, name, &rig, &groups, "-loop")
+}
+
+fn write(
+    morpher: &Morpher,
+    character: &Character,
+    name: &str,
+    rig: &Rig,
+    groups: &[(&str, Vec<&Part>)],
+    loop_suffix: &str,
+) -> Vec<u8> {
+    let figure = morpher.figure(character);
+    let base = morpher.base();
+    let normals = base.normals(&figure.positions);
+    let mut buffers = Buffers::default();
+
+    let primitives: Vec<Value> = groups
+        .iter()
+        .enumerate()
+        .map(|(material, (_, parts))| {
+            let (vertices, indices) = geometry(base, parts);
+            let points = || vertices.iter().map(|&v| base.vertices[v].position as usize);
+            let positions: Vec<_> = points().map(|p| figure.positions[p]).collect();
+            let (min, max) = bounds(&positions);
+            let position = buffers.floats("VEC3", ARRAY_BUFFER, &positions);
+            buffers.accessors[position]["min"] = json!(min);
+            buffers.accessors[position]["max"] = json!(max);
+            let normals: Vec<_> = points().map(|p| normals[p]).collect();
+            let uvs: Vec<_> = vertices.iter().map(|&v| base.vertices[v].uv).collect();
+            let joints: Vec<u8> = points()
+                .flat_map(|p| rig.weights[p].bones)
+                .flat_map(u16::to_le_bytes)
+                .collect();
+            let weights: Vec<_> = points().map(|p| rig.weights[p].weights).collect();
+            let index_bytes: Vec<u8> = indices.iter().flat_map(|i| i.to_le_bytes()).collect();
+            json!({
+                "attributes": {
+                    "POSITION": position,
+                    "NORMAL": buffers.floats("VEC3", ARRAY_BUFFER, &normals),
+                    "TEXCOORD_0": buffers.floats("VEC2", ARRAY_BUFFER, &uvs),
+                    "JOINTS_0": buffers.add(
+                        "VEC4", UNSIGNED_SHORT, Some(ARRAY_BUFFER), vertices.len(), &joints,
+                    ),
+                    "WEIGHTS_0": buffers.floats("VEC4", ARRAY_BUFFER, &weights),
+                },
+                "indices": buffers.add(
+                    "SCALAR", UNSIGNED_INT, Some(ELEMENT_ARRAY_BUFFER), indices.len(), &index_bytes,
+                ),
+                "material": material,
+            })
+        })
+        .collect();
+    let materials: Vec<Value> = groups
+        .iter()
+        .map(|(name, _)| {
+            json!({
+                "name": name,
+                "pbrMetallicRoughness": {
+                    "baseColorFactor": [0.5, 0.5, 0.5, 1.0],
+                    "metallicFactor": 0.0,
+                    "roughnessFactor": 0.8,
+                },
+            })
+        })
+        .collect();
+
+    let frames: Vec<(Vec3, Quat)> = rig
+        .bones
+        .iter()
+        .map(|bone| {
+            let frame = bone.frame(&figure.joints);
+            let axes = Mat3::from_cols_array_2d(&frame.axes);
+            (Vec3::from(frame.origin), Quat::from_mat3(&axes))
+        })
+        .collect();
+    let mut nodes: Vec<Value> = rig
+        .bones
+        .iter()
+        .zip(&frames)
+        .map(|(bone, &(origin, rotation))| {
+            let parent = bone.parent.map(|parent| frames[parent]);
+            let (translation, rotation) = relative((origin, rotation), parent);
+            json!({
+                "name": bone.name,
+                "translation": translation.to_array(),
+                "rotation": rotation.to_array(),
+            })
+        })
+        .collect();
+    let mut roots = Vec::new();
+    for (index, bone) in rig.bones.iter().enumerate() {
+        match bone.parent {
+            Some(parent) => {
+                let children = &mut nodes[parent]["children"];
+                match children.as_array_mut() {
+                    Some(children) => children.push(json!(index)),
+                    None => *children = json!([index]),
+                }
+            }
+            None => roots.push(index),
+        }
+    }
+    let inverse_bind: Vec<[f32; 16]> = frames
+        .iter()
+        .map(|&(origin, rotation)| {
+            // Not `Mat4::inverse`: the last row has to be exactly 0 0 0 1.
+            let back = rotation.inverse();
+            Mat4::from_rotation_translation(back, back * -origin).to_cols_array()
+        })
+        .collect();
+    let inverse_bind = {
+        let bytes = float_bytes(&inverse_bind);
+        buffers.add("MAT4", FLOAT, None, frames.len(), &bytes)
+    };
+
+    let animator = Animator::new(morpher.skeleton(), &figure.joints, character);
+    let animations = animation::all(&animator, rig, &frames, loop_suffix, &mut buffers);
+
+    // The figure sits beside the skeleton: glTF ignores the placement of
+    // skinned meshes.
+    let figure_node = nodes.len();
+    nodes.push(json!({ "name": name, "mesh": 0, "skin": 0 }));
+    let mut scene_nodes = roots.clone();
+    scene_nodes.push(figure_node);
+
+    let document = json!({
+        "asset": { "version": "2.0", "generator": "Konutra3D" },
+        "scene": 0,
+        "scenes": [{ "name": name, "nodes": scene_nodes }],
+        "nodes": nodes,
+        "meshes": [{ "name": name, "primitives": primitives }],
+        "materials": materials,
+        "skins": [{
+            "name": "Skeleton",
+            "joints": (0..rig.bones.len()).collect::<Vec<_>>(),
+            "inverseBindMatrices": inverse_bind,
+            "skeleton": roots[0],
+        }],
+        "animations": animations,
+        "accessors": buffers.accessors,
+        "bufferViews": buffers.views,
+        "buffers": [{ "byteLength": buffers.bytes.len() }],
+    });
+    container(document.to_string().into_bytes(), buffers.bytes)
+}
+
+/// Placement of a bone in the space of its parent.
+fn relative((origin, rotation): (Vec3, Quat), parent: Option<(Vec3, Quat)>) -> (Vec3, Quat) {
+    match parent {
+        Some((parent_origin, parent_rotation)) => {
+            let back = parent_rotation.inverse();
+            (
+                back * (origin - parent_origin),
+                (back * rotation).normalize(),
+            )
+        }
+        None => (origin, rotation),
+    }
+}
+
+/// Render vertices of the parts and their triangles with indices into them.
+fn geometry(base: &BaseMesh, parts: &[&Part]) -> (Vec<usize>, Vec<u32>) {
+    let triangles = parts.iter().flat_map(|part| {
+        let first = part.first_triangle as usize;
+        &base.triangles[first..first + part.triangle_count as usize]
+    });
+    let mut vertices = Vec::new();
+    let mut ids = HashMap::new();
+    let indices = triangles
+        .flatten()
+        .map(|&vertex| {
+            *ids.entry(vertex).or_insert_with(|| {
+                vertices.push(vertex as usize);
+                (vertices.len() - 1) as u32
+            })
+        })
+        .collect();
+    (vertices, indices)
+}
+
+#[derive(Default)]
+struct Buffers {
+    bytes: Vec<u8>,
+    views: Vec<Value>,
+    accessors: Vec<Value>,
+}
+
+impl Buffers {
+    /// Appends data and returns the index of its accessor.
+    fn add(
+        &mut self,
+        kind: &str,
+        component: u32,
+        target: Option<u32>,
+        count: usize,
+        bytes: &[u8],
+    ) -> usize {
+        // All elements are multiples of 4 bytes in size, so the alignment is
+        // right.
+        debug_assert!(self.bytes.len().is_multiple_of(4) && bytes.len().is_multiple_of(4));
+        let mut view = json!({
+            "buffer": 0,
+            "byteOffset": self.bytes.len(),
+            "byteLength": bytes.len(),
+        });
+        if let Some(target) = target {
+            view["target"] = json!(target);
+        }
+        self.bytes.extend(bytes);
+        self.accessors.push(json!({
+            "bufferView": self.views.len(),
+            "componentType": component,
+            "count": count,
+            "type": kind,
+        }));
+        self.views.push(view);
+        self.accessors.len() - 1
+    }
+
+    fn floats<const N: usize>(&mut self, kind: &str, target: u32, items: &[[f32; N]]) -> usize {
+        self.add(kind, FLOAT, Some(target), items.len(), &float_bytes(items))
+    }
+}
+
+fn float_bytes<const N: usize>(items: &[[f32; N]]) -> Vec<u8> {
+    items
+        .iter()
+        .flatten()
+        .flat_map(|x| x.to_le_bytes())
+        .collect()
+}
+
+fn container(mut json: Vec<u8>, binary: Vec<u8>) -> Vec<u8> {
+    json.resize(json.len().next_multiple_of(4), b' ');
+    let length = 12 + 8 + json.len() + 8 + binary.len();
+    let mut out = Vec::with_capacity(length);
+    out.extend(b"glTF");
+    out.extend(2u32.to_le_bytes());
+    out.extend((length as u32).to_le_bytes());
+    for (kind, chunk) in [(b"JSON", json), (b"BIN\0", binary)] {
+        out.extend((chunk.len() as u32).to_le_bytes());
+        out.extend(kind);
+        out.extend(chunk);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use character_core::Param;
+
+    fn parse(glb: &[u8]) -> (Value, &[u8]) {
+        let word = |at: usize| u32::from_le_bytes(glb[at..at + 4].try_into().unwrap()) as usize;
+        assert_eq!(&glb[..4], b"glTF");
+        assert_eq!(word(8), glb.len());
+        let end = 20 + word(12);
+        assert_eq!(end + 8 + word(end), glb.len());
+        (
+            serde_json::from_slice(&glb[20..end]).unwrap(),
+            &glb[end + 8..],
+        )
+    }
+
+    fn global(nodes: &Value, morpher: &Morpher, bone: usize) -> Mat4 {
+        let read = |value: &Value| -> Vec<f32> { serde_json::from_value(value.clone()).unwrap() };
+        let node = &nodes[bone];
+        let local = Mat4::from_rotation_translation(
+            Quat::from_slice(&read(&node["rotation"])),
+            Vec3::from_slice(&read(&node["translation"])),
+        );
+        match morpher.skeleton().bones[bone].parent {
+            Some(parent) => global(nodes, morpher, parent.into()) * local,
+            None => local,
+        }
+    }
+
+    /// In the rest pose the skeleton must not deform the figure.
+    #[test]
+    fn rest_pose_leaves_the_figure_unchanged() {
+        let morpher = Morpher::embedded().unwrap();
+        let mut character = Character::default();
+        character.set(Param::LegLength, 1.0);
+        character.set(Param::Weight, 1.0);
+        let glb = to_glb(&morpher, &character, "Test");
+        let (document, binary) = parse(&glb);
+        let accessor = &document["skins"][0]["inverseBindMatrices"];
+        let view = &document["accessors"][accessor.as_u64().unwrap() as usize]["bufferView"];
+        let view = &document["bufferViews"][view.as_u64().unwrap() as usize];
+        let start = view["byteOffset"].as_u64().unwrap() as usize;
+        let floats: Vec<f32> = binary[start..]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .take(163 * 16)
+            .map(|b| f32::from_le_bytes(*b))
+            .collect();
+        for (bone, inverse) in floats.as_chunks::<16>().0.iter().enumerate() {
+            assert_eq!([3, 7, 11, 15].map(|i| inverse[i]), [0.0, 0.0, 0.0, 1.0]);
+            let product =
+                global(&document["nodes"], &morpher, bone) * Mat4::from_cols_slice(inverse);
+            assert!(product.abs_diff_eq(Mat4::IDENTITY, 1e-4), "bone {bone}");
+        }
+    }
+
+    #[test]
+    fn every_figure_shares_topology_and_uvs() {
+        let morpher = Morpher::embedded().unwrap();
+        let mut other = Character::default();
+        for &param in Param::ALL {
+            other.set(param, 0.8);
+        }
+        let read = |character: &Character| {
+            let glb = to_glb(&morpher, character, "Test");
+            let (document, binary) = parse(&glb);
+            let mut constant = Vec::new();
+            for primitive in document["meshes"][0]["primitives"].as_array().unwrap() {
+                for id in [
+                    &primitive["indices"],
+                    &primitive["attributes"]["TEXCOORD_0"],
+                ] {
+                    let view = &document["bufferViews"][id.as_u64().unwrap() as usize];
+                    let start = view["byteOffset"].as_u64().unwrap() as usize;
+                    let length = view["byteLength"].as_u64().unwrap() as usize;
+                    constant.push(binary[start..start + length].to_vec());
+                }
+            }
+            constant
+        };
+        assert_eq!(read(&Character::default()), read(&other));
+    }
+}

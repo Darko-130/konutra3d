@@ -1,0 +1,10 @@
+[package]
+name = "asset-baker"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+character-core.workspace = true
+serde_json.workspace = true
