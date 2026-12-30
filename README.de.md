@@ -12,6 +12,34 @@ Die Oberfläche gibt es auf Englisch und Deutsch.
 
 ![Reiter „Bewegung“ mit rennender Figur](docs/motion.png)
 
+## AppImage
+
+Das AppImage läuft ohne Installation auf Distributionen mit glibc ab 2.31, etwa
+Zorin OS 16 und Ubuntu 20.04. Nötig ist eine GPU mit Vulkan-Treiber.
+
+| Datei | Für |
+|---|---|
+| `Konutra3D-…-x86_64.AppImage` | PCs und Laptops mit Intel- oder AMD-Prozessor |
+| `Konutra3D-…-aarch64.AppImage` | ARM-Prozessoren mit 64 Bit |
+
+```sh
+chmod +x Konutra3D-*.AppImage
+./Konutra3D-*-$(uname -m).AppImage
+```
+
+Erscheint eine Meldung zu `libfuse` oder `fusermount`, hilft der Start mit
+`--appimage-extract-and-run`. Fehlt der Vulkan-Treiber, installiere
+`libvulkan1 mesa-vulkan-drivers`.
+
+Selbst bauen:
+
+```sh
+rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
+pip install cargo-zigbuild ziglang
+packaging/build-appimage.sh x86_64
+packaging/build-appimage.sh aarch64
+```
+
 ## Voraussetzungen
 
 - Rust ab 1.97.1 (<https://rustup.rs>)

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Konutra3D
+Comment=Shape and animate 3D human characters
+Comment[de]=Menschliche 3D-Charaktere formen und bewegen
+Exec=konutra3d
+Icon=konutra3d
+Terminal=false
+Categories=Graphics;3DGraphics;
+StartupWMClass=konutra3d

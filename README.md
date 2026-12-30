@@ -13,6 +13,34 @@ Status: **milestone 7**.
 
 ![Motion tab with a running figure](docs/motion.png)
 
+## AppImage
+
+The AppImage runs without installation on distributions with glibc 2.31 or later,
+such as Zorin OS 16 and Ubuntu 20.04. It needs a GPU with a Vulkan driver.
+
+| File | For |
+|---|---|
+| `Konutra3D-…-x86_64.AppImage` | PCs and laptops with an Intel or AMD processor |
+| `Konutra3D-…-aarch64.AppImage` | 64-bit ARM processors |
+
+```sh
+chmod +x Konutra3D-*.AppImage
+./Konutra3D-*-$(uname -m).AppImage
+```
+
+If a message about `libfuse` or `fusermount` appears, start it with
+`--appimage-extract-and-run`. If no Vulkan driver is found, install
+`libvulkan1 mesa-vulkan-drivers`.
+
+To build it yourself:
+
+```sh
+rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
+pip install cargo-zigbuild ziglang
+packaging/build-appimage.sh x86_64
+packaging/build-appimage.sh aarch64
+```
+
 ## Requirements
 
 - Rust 1.97.1 or later (<https://rustup.rs>)
