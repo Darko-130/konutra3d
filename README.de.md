@@ -3,12 +3,14 @@
 *[English](README.md)*
 
 Desktop-App für Linux (Wayland und X11), mit der sich menschliche 3D-Charaktere
-formen lassen. Stand: **Meilenstein 7** –
-Regler für Körper und Gesicht, direktes Formen mit der Maus, Vorlagen,
+formen lassen. Stand: **Meilenstein 8** –
+Regler für Körper und Gesicht, direktes Formen mit der Maus, Haare und Kleidung, Vorlagen,
 Zufallsfiguren, Bewegungen, Undo, Speichern, Laden und GLB-Export mit Skelett.
 Die Oberfläche gibt es auf Englisch und Deutsch.
 
 ![Reiter „Gesicht“ mit Reglern und Nahansicht des Kopfes](docs/face.png)
+
+![Reiter „Kleidung“ mit angezogener Figur](docs/clothes.png)
 
 ![Reiter „Bewegung“ mit rennender Figur](docs/motion.png)
 
@@ -80,9 +82,10 @@ Alle Tastenkürzel auf einen Blick: [SHORTCUTS.de.md](SHORTCUTS.de.md)
 | Mitte ziehen oder Umschalt + ziehen | Verschieben |
 | Mausrad | Zoomen |
 | `1`–`7` | Ganzer Körper, Gesicht, Oberkörper, Beine, Seite, Rücken, Gesichtsprofil |
-| „Körper“ / „Gesicht“ / „Bewegung“ | Reglergruppe wechseln, die Kamera fährt mit |
+| „Körper“ / „Gesicht“ / „Kleidung“ / „Bewegung“ | Reiter wechseln, die Kamera fährt mit |
 | „Vorlagen“ | Eine von neun fertigen Figuren übernehmen |
-| „Zufall“ | Ganze Figur, nur Körper oder nur Gesicht würfeln |
+| „Zufall“ | Ganze Figur, nur Körper, nur Gesicht oder nur Kleidung würfeln |
+| „Kleidung zeigen“ aus | Haare und Kleidung im Editor ausblenden, etwa beim Formen |
 | Regler ziehen | Form ändern; Zahlen lassen sich auch eintippen |
 | Doppelklick auf einen Reglernamen | Regler zurücksetzen |
 | `Leertaste` im Reiter „Bewegung“ | Anhalten und weiterspielen |
@@ -99,6 +102,21 @@ nicht gespeichert sind. Vorlagen und Zufall lassen sich rückgängig machen.
 
 Die App startet auf Englisch und merkt sich die gewählte Sprache in
 `~/.config/konutra3d/language` (oder unter `$XDG_CONFIG_HOME`).
+
+## Haare und Kleidung
+
+Der Reiter „Kleidung“ bietet 10 Frisuren, 8 Oberteile, 6 Unterteile und 3 Paar
+Schuhe. Alles lässt sich kombinieren und beliebig einfärben. Hemden unter Jacken
+bleiben weiß. Vorlagen ändern den Körper und behalten die Kleidung.
+
+Die Kleidung folgt jeder Körperform und Bewegung. Verdeckte Haut wird
+weggelassen, und die Kleidung weicht aus, wo der Körper sonst durchstechen würde.
+Es ist kein simulierter Stoff: Bei weiten Bewegungen, etwa beim Rennen im Rock,
+kann am Saum noch ein Bein durchscheinen.
+
+Beide Exporte enthalten die Kleidung als eigene Objekte am selben Skelett, jeweils
+mit eigenem Material und einer grauen Textur, die mit der gewählten Farbe
+multipliziert wird. „Kleidung zeigen“ hat auf den Export keinen Einfluss.
 
 ## Bewegungen
 
@@ -135,7 +153,8 @@ Die Sprache der Oberfläche spielt für die Dateien keine Rolle.
 ## GLB-Export
 
 Die Datei enthält die Figur in Ruhehaltung mit Normalen und UVs, in Metern, Y nach
-oben, Blick nach +Z. Topologie, UVs und Knochen sind bei jeder Figur gleich. Die
+oben, Blick nach +Z. Topologie, UVs und Knochen sind bei jeder Figur mit
+gleicher Kleidung gleich. Die
 Gelenke der 163 Knochen (auch Finger, Zehen und Gesicht) wandern mit den
 Proportionen. Jeder Punkt hängt an höchstens vier Knochen. Körper, Augen, Zähne
 und Zunge haben eigene graue Materialien.
@@ -206,13 +225,24 @@ seine Assets unter **CC0 1.0** freigegeben; der Text liegt in
 `assets/licenses/MakeHuman-CC0-1.0.md`. Der Programmcode von MakeHuman steht
 unter AGPL und wird hier nicht verwendet.
 
-Übernommen werden Körper, Augen, Zähne und Zunge. Die Hilfsgeometrie für
-Kleidung und Haare sowie Kinder- und Genital-Targets entfallen. Welche Targets
-benutzt werden, steht in `crates/character-core/src/morph.rs`. Die Dateien
-lassen sich neu erzeugen:
+Übernommen werden Körper, Augen, Zähne und Zunge. Die Hilfsgeometrie dient
+nur zum Anpassen der Kleidung; Kinder- und Genital-Targets entfallen. Welche Targets
+benutzt werden, steht in `crates/character-core/src/morph.rs`. 
+
+Haare, Kleidung und Schuhe (`assets/wardrobe.bin`, `assets/garments/`) stammen aus
+MakeHuman 1.1.1. In den Dateien von 2016 steht noch die AGPL; inzwischen hat
+MakeHuman sie unter CC0 1.0 freigegeben. Einzelheiten stehen in
+`assets/licenses/MakeHuman-clothes.md`.
+
+Die Dateien lassen sich neu erzeugen:
 
 ```sh
 git clone https://github.com/makehumancommunity/makehuman.git
 git -C makehuman checkout a8bc2d54ff0ac92e78ff71431b1023eda42bf482
-cargo run -p asset-baker -- makehuman assets
+curl -O http://archive.ubuntu.com/ubuntu/pool/universe/m/makehuman/makehuman-data_1.1.1-1_all.deb
+dpkg-deb -x makehuman-data_1.1.1-1_all.deb kleidung
+# Braucht numpy und Pillow.
+python3 crates/asset-baker/garments.py kleidung/usr/share/makehuman/data \
+    makehuman/makehuman/data/3dobjs/base.obj . assets/garments
+cargo run --release -p asset-baker -- makehuman garments.json assets
 ```

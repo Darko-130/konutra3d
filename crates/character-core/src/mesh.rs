@@ -31,6 +31,52 @@ pub struct BaseMesh {
 }
 
 impl BaseMesh {
+    /// Whether all indices are in range, for a mesh with this many positions.
+    pub(crate) fn is_valid(&self, positions: usize) -> bool {
+        let ends = self
+            .parts
+            .iter()
+            .map(|p| u64::from(p.first_triangle) + u64::from(p.triangle_count));
+        self.vertices
+            .iter()
+            .all(|v| (v.position as usize) < positions)
+            && self
+                .triangles
+                .iter()
+                .flatten()
+                .all(|&vertex| (vertex as usize) < self.vertices.len())
+            && ends.max().unwrap_or(0) <= self.triangles.len() as u64
+    }
+
+    /// Leaves out triangles whose three positions are all hidden. Positions and
+    /// vertices stay.
+    pub fn without(&self, hidden: &[bool]) -> Self {
+        let mut triangles = Vec::with_capacity(self.triangles.len());
+        let parts = self.parts.iter().map(|part| {
+            let first = part.first_triangle as usize;
+            let start = triangles.len();
+            triangles.extend(
+                self.triangles[first..first + part.triangle_count as usize]
+                    .iter()
+                    .filter(|t| {
+                        !t.iter()
+                            .all(|&v| hidden[self.vertices[v as usize].position as usize])
+                    }),
+            );
+            Part {
+                name: part.name.clone(),
+                first_triangle: start as u32,
+                triangle_count: (triangles.len() - start) as u32,
+            }
+        });
+        Self {
+            parts: parts.collect(),
+            positions: self.positions.clone(),
+            vertices: self.vertices.clone(),
+            triangles,
+        }
+    }
+
     /// Smooth, area-weighted normals, one per position.
     ///
     /// `positions` are the positions of a figure with this mesh's topology.

@@ -8,12 +8,14 @@ use crate::{
     mesh::{BaseMesh, Part, RenderVertex},
     morph::{Delta, Target},
     skeleton::{Bone, Skeleton, Weights},
+    wardrobe::{Fit, GarmentMesh, Wardrobe},
 };
 use std::fmt;
 
 const MAGIC: [u8; 4] = *b"CHBM";
 const TARGETS_MAGIC: [u8; 4] = *b"CHMT";
 const SKELETON_MAGIC: [u8; 4] = *b"CHSK";
+const WARDROBE_MAGIC: [u8; 4] = *b"CHWD";
 const VERSION: u32 = 1;
 
 /// Marks the root bone.
@@ -25,6 +27,8 @@ pub const EMBEDDED_BASE_MESH: &[u8] = include_bytes!("../../../assets/base_mesh.
 pub const EMBEDDED_TARGETS: &[u8] = include_bytes!("../../../assets/targets.bin");
 
 pub const EMBEDDED_SKELETON: &[u8] = include_bytes!("../../../assets/skeleton.bin");
+
+pub const EMBEDDED_WARDROBE: &[u8] = include_bytes!("../../../assets/wardrobe.bin");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AssetError {
@@ -244,6 +248,122 @@ pub fn decode_skeleton(bytes: &[u8]) -> Result<Skeleton, AssetError> {
     })
 }
 
+pub fn encode_wardrobe(wardrobe: &Wardrobe) -> Vec<u8> {
+    fn count(out: &mut Vec<u8>, n: usize) {
+        out.extend(to_u32(n).to_le_bytes());
+    }
+    let mut out = Vec::new();
+    out.extend(WARDROBE_MAGIC);
+    out.extend(VERSION.to_le_bytes());
+    count(&mut out, wardrobe.helpers.len());
+    for x in wardrobe.helpers.iter().flatten() {
+        out.extend(x.to_le_bytes());
+    }
+    write_targets(&mut out, &wardrobe.targets);
+    count(&mut out, wardrobe.garments.len());
+    for garment in &wardrobe.garments {
+        write_string(&mut out, &garment.name);
+        for anchor in garment.spans.iter().flatten() {
+            out.extend(anchor.to_le_bytes());
+        }
+        count(&mut out, garment.fits.len());
+        let points = garment.fits.iter().zip(&garment.weights);
+        for ((fit, w), skin) in points.zip(&garment.skin) {
+            for index in fit.anchors.iter().chain(&w.bones).chain([skin]) {
+                out.extend(index.to_le_bytes());
+            }
+            for x in fit.weights.iter().chain(&fit.offset).chain(&w.weights) {
+                out.extend(x.to_le_bytes());
+            }
+        }
+        count(&mut out, garment.hides.len());
+        for position in &garment.hides {
+            out.extend(position.to_le_bytes());
+        }
+        count(&mut out, garment.tucks.len());
+        for (position, amount) in &garment.tucks {
+            out.extend(position.to_le_bytes());
+            out.extend(amount.to_le_bytes());
+        }
+        count(&mut out, garment.mesh.vertices.len());
+        for v in &garment.mesh.vertices {
+            out.extend(v.position.to_le_bytes());
+            out.extend(v.uv[0].to_le_bytes());
+            out.extend(v.uv[1].to_le_bytes());
+        }
+        count(&mut out, garment.mesh.triangles.len());
+        for i in garment.mesh.triangles.iter().flatten() {
+            out.extend(i.to_le_bytes());
+        }
+        count(&mut out, garment.mesh.parts.len());
+        for part in &garment.mesh.parts {
+            write_string(&mut out, &part.name);
+            out.extend(part.first_triangle.to_le_bytes());
+            out.extend(part.triangle_count.to_le_bytes());
+        }
+    }
+    out
+}
+
+/// `Morpher::new` checks the references and computes the garments' positions.
+pub fn decode_wardrobe(bytes: &[u8]) -> Result<Wardrobe, AssetError> {
+    let mut r = Reader::open(bytes, WARDROBE_MAGIC)?;
+    let helpers = r.list(|r| r.array_of(Reader::f32))?;
+    let targets = r.targets()?;
+    let garments = r.list(|r| {
+        let name = r.string()?;
+        let spans = r.array_of(|r| r.array_of(Reader::u16))?;
+        let points = r.list(|r| {
+            let anchors = r.array_of(Reader::u16)?;
+            let bones = r.array_of(Reader::u16)?;
+            let skin = r.u16()?;
+            let fit = Fit {
+                anchors,
+                weights: r.array_of(Reader::f32)?,
+                offset: r.array_of(Reader::f32)?,
+            };
+            let weights = r.array_of(Reader::f32)?;
+            Ok(((fit, Weights { bones, weights }), skin))
+        })?;
+        let ((fits, weights), skin) = points.into_iter().unzip();
+        Ok(GarmentMesh {
+            name,
+            spans,
+            fits,
+            weights,
+            skin,
+            hides: r.list(Reader::u16)?,
+            tucks: r.list(|r| Ok((r.u16()?, r.f32()?)))?,
+            clearance: Vec::new(),
+            mesh: BaseMesh {
+                positions: Vec::new(),
+                vertices: r.list(|r| {
+                    Ok(RenderVertex {
+                        position: r.u32()?,
+                        uv: r.array_of(Reader::f32)?,
+                    })
+                })?,
+                triangles: r.list(|r| r.array_of(Reader::u32))?,
+                parts: r.list(|r| {
+                    Ok(Part {
+                        name: r.string()?,
+                        first_triangle: r.u32()?,
+                        triangle_count: r.u32()?,
+                    })
+                })?,
+            },
+        })
+    })?;
+    if !r.0.is_empty() {
+        return Err(AssetError::TrailingData);
+    }
+    Ok(Wardrobe {
+        helpers,
+        targets,
+        garments,
+    })
+}
+
 fn write_string(out: &mut Vec<u8>, text: &str) {
     out.extend(to_u32(text.len()).to_le_bytes());
     out.extend(text.as_bytes());
@@ -266,6 +386,25 @@ impl<'a> Reader<'a> {
             VERSION => Ok(r),
             other => Err(AssetError::UnsupportedVersion(other)),
         }
+    }
+
+    /// Items with their number in front.
+    fn list<T>(
+        &mut self,
+        mut item: impl FnMut(&mut Self) -> Result<T, AssetError>,
+    ) -> Result<Vec<T>, AssetError> {
+        (0..self.u32()?).map(|_| item(self)).collect()
+    }
+
+    fn array_of<T: Copy + Default, const N: usize>(
+        &mut self,
+        mut item: impl FnMut(&mut Self) -> Result<T, AssetError>,
+    ) -> Result<[T; N], AssetError> {
+        let mut items = [T::default(); N];
+        for x in &mut items {
+            *x = item(self)?;
+        }
+        Ok(items)
     }
 
     fn string(&mut self) -> Result<String, AssetError> {
@@ -355,6 +494,16 @@ mod tests {
     fn embedded_skeleton_round_trips_exactly() {
         let skeleton = decode_skeleton(EMBEDDED_SKELETON).unwrap();
         assert_eq!(encode_skeleton(&skeleton), EMBEDDED_SKELETON);
+    }
+
+    #[test]
+    fn embedded_wardrobe_round_trips_exactly() {
+        let wardrobe = decode_wardrobe(EMBEDDED_WARDROBE).unwrap();
+        assert_eq!(encode_wardrobe(&wardrobe), EMBEDDED_WARDROBE);
+        assert_eq!(
+            decode_wardrobe(&EMBEDDED_WARDROBE[..100]),
+            Err(AssetError::Truncated)
+        );
     }
 
     #[test]

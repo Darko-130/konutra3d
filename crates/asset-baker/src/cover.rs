@@ -1,0 +1,250 @@
+//! Finds out which skin lies below a garment, so that it cannot poke through.
+
+use character_core::{BaseMesh, Garment, mesh::bounds, wardrobe::GarmentMesh};
+use image::GrayAlphaImage;
+
+/// How far a garment may be away from the skin that it covers, in metres.
+const REACH: f32 = 0.05;
+/// The same for skin that MakeHuman declares covered, for example below a wide
+/// shirt.
+const LOOSE_REACH: f32 = 0.3;
+/// Uncovered spots with fewer positions count as covered.
+const ISLAND: usize = 150;
+/// Skin this close to the visible part stays, so that no gap opens at a hem.
+const BORDER: f32 = 0.018;
+/// A skirt can be looked into from below.
+const SKIRT_BORDER: f32 = 0.03;
+/// Gap between skin and garment where skin has to stay.
+const CLEARANCE: f32 = 0.007;
+/// Hair is no closed surface, so the skin stays and gives way a little more.
+const HAIR_CLEARANCE: f32 = 0.006;
+/// How far the skin may give way at most.
+const MAX_TUCK: f32 = 0.016;
+
+/// Sets `tucks` and replaces the preliminary `hides`. The garment has to be fitted to the base figure.
+/// With a hair texture, only its opaque areas cover something.
+pub fn cover(garment: &mut GarmentMesh, base: &BaseMesh, hair: Option<&GrayAlphaImage>) {
+    let normals = base.normals(&base.positions);
+    let surface = Surface::new(&garment.mesh, hair);
+    let mut skin = vec![false; base.positions.len()];
+    for triangle in body(base) {
+        for position in triangle {
+            skin[position] = true;
+        }
+    }
+    // Signed distance to the garment, positive outside of the skin.
+    let mut gaps: Vec<Option<f32>> = (0..base.positions.len())
+        .map(|i| {
+            let (from, normal) = (base.positions[i], normals[i]);
+            if !skin[i] {
+                return None;
+            }
+            let outside = surface.hit(from, normal, REACH);
+            let inside = || surface.hit(from, normal.map(|x| -x), 0.02).map(|gap| -gap);
+            let loose = || {
+                let declared = garment.hides.contains(&(i as u16));
+                declared.then(|| surface.hit(from, normal, LOOSE_REACH))?
+            };
+            outside.or_else(inside).or_else(loose)
+        })
+        .collect();
+
+    if garment.name == Garment::Skirt.id() {
+        // Legs move freely below a skirt, so the inner thighs go as well.
+        let (low, high) = bounds(&garment.mesh.positions);
+        for ((gap, p), &skin) in gaps.iter_mut().zip(&base.positions).zip(&skin) {
+            let inside = (0..3).all(|axis| (low[axis]..high[axis]).contains(&p[axis]));
+            if skin && inside && gap.is_none() {
+                *gap = Some(REACH);
+            }
+        }
+    }
+    if hair.is_none() {
+        fill_islands(base, &skin, &mut gaps);
+    }
+    let from_border = distances(base, &gaps);
+    let (clearance, slope) = match hair {
+        Some(_) => (HAIR_CLEARANCE, 0.4),
+        None => (CLEARANCE, 0.8),
+    };
+    let hidden_from = match garment.name == Garment::Skirt.id() {
+        true => SKIRT_BORDER,
+        false => BORDER,
+    };
+    garment.hides.clear();
+    garment.tucks.clear();
+    for (i, gap) in gaps.iter().enumerate() {
+        let (Some(gap), border) = (gap, from_border[i]) else {
+            continue;
+        };
+        if hair.is_none() && border > hidden_from {
+            garment.hides.push(i as u16);
+        }
+        let amount = (clearance - gap).min(border * slope).min(MAX_TUCK);
+        if amount > 0.0005 {
+            garment.tucks.push((i as u16, amount));
+        }
+    }
+}
+
+/// Positions of the skin's triangles.
+fn body(base: &BaseMesh) -> impl Iterator<Item = [usize; 3]> {
+    let part = base.parts.iter().find(|part| part.name == "body");
+    let range = part.map_or(0..0, |part| {
+        let first = part.first_triangle as usize;
+        first..first + part.triangle_count as usize
+    });
+    let triangles = base.triangles[range].iter();
+    triangles.map(|t| t.map(|v| base.vertices[v as usize].position as usize))
+}
+
+/// Small spots without a garment in front, such as an armpit, are covered too.
+fn fill_islands(base: &BaseMesh, skin: &[bool], gaps: &mut [Option<f32>]) {
+    // Each uncovered position gets the smallest number of its island.
+    let mut island: Vec<usize> = (0..gaps.len()).collect();
+    loop {
+        let mut changed = false;
+        for triangle in body(base) {
+            let open = triangle.iter().filter(|&&p| gaps[p].is_none());
+            let Some(first) = open.clone().map(|&p| island[p]).min() else {
+                continue;
+            };
+            for &p in open {
+                changed |= island[p] != first;
+                island[p] = first;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    let mut sizes = vec![0; gaps.len()];
+    for &number in &island {
+        sizes[number] += 1;
+    }
+    for ((gap, &number), &skin) in gaps.iter_mut().zip(&island).zip(skin) {
+        // Eyes and mouth are not skin.
+        if skin && gap.is_none() && sizes[number] < ISLAND {
+            *gap = Some(REACH);
+        }
+    }
+}
+
+/// Way along the skin from each covered position to the closest uncovered one.
+fn distances(base: &BaseMesh, gaps: &[Option<f32>]) -> Vec<f32> {
+    let mut result: Vec<f32> = gaps
+        .iter()
+        .map(|gap| if gap.is_some() { f32::INFINITY } else { 0.0 })
+        .collect();
+    let edges: Vec<(usize, usize, f32)> = body(base)
+        .flat_map(|[a, b, c]| [(a, b), (b, c), (c, a)])
+        .map(|(a, b)| {
+            let d = subtract(base.positions[a], base.positions[b]);
+            (a, b, dot(d, d).sqrt())
+        })
+        .collect();
+    loop {
+        let mut changed = false;
+        for &(a, b, length) in &edges {
+            for (a, b) in [(a, b), (b, a)] {
+                if result[a] + length < result[b] {
+                    result[b] = result[a] + length;
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            return result;
+        }
+    }
+}
+
+struct Surface<'a> {
+    triangles: Vec<Triangle>,
+    hair: Option<&'a GrayAlphaImage>,
+}
+
+struct Triangle {
+    corner: [f32; 3],
+    edges: [[f32; 3]; 2],
+    uvs: [[f32; 2]; 3],
+    /// Sphere around the triangle.
+    centre: [f32; 3],
+    radius: f32,
+}
+
+impl<'a> Surface<'a> {
+    fn new(mesh: &BaseMesh, hair: Option<&'a GrayAlphaImage>) -> Self {
+        let triangles = mesh.triangles.iter().map(|t| {
+            let corners = t.map(|v| mesh.vertices[v as usize]);
+            let [a, b, c] = corners.map(|v| mesh.positions[v.position as usize]);
+            let centre = std::array::from_fn(|i| (a[i] + b[i] + c[i]) / 3.0);
+            let radius = [a, b, c].map(|p| {
+                let d = subtract(p, centre);
+                dot(d, d).sqrt()
+            });
+            Triangle {
+                corner: a,
+                edges: [subtract(b, a), subtract(c, a)],
+                uvs: corners.map(|v| v.uv),
+                centre,
+                radius: radius.into_iter().fold(0.0, f32::max),
+            }
+        });
+        Self {
+            triangles: triangles.collect(),
+            hair,
+        }
+    }
+
+    /// Distance to the first opaque spot along a ray.
+    fn hit(&self, from: [f32; 3], direction: [f32; 3], reach: f32) -> Option<f32> {
+        let hits = self.triangles.iter().filter_map(|t| {
+            let way = subtract(t.centre, from);
+            if dot(way, way) > (reach + t.radius).powi(2) {
+                return None;
+            }
+            let [e1, e2] = t.edges;
+            let h = cross(direction, e2);
+            let determinant = dot(e1, h);
+            if determinant.abs() < 1e-12 {
+                return None;
+            }
+            let s = subtract(from, t.corner);
+            let u = dot(s, h) / determinant;
+            let q = cross(s, e1);
+            let v = dot(direction, q) / determinant;
+            let distance = dot(e2, q) / determinant;
+            let inside = u >= 0.0 && v >= 0.0 && u + v <= 1.0;
+            (inside && (0.0..=reach).contains(&distance) && self.opaque(t, u, v))
+                .then_some(distance)
+        });
+        hits.min_by(f32::total_cmp)
+    }
+
+    fn opaque(&self, triangle: &Triangle, u: f32, v: f32) -> bool {
+        let Some(image) = self.hair else { return true };
+        let [a, b, c] = triangle.uvs;
+        let [x, y] = [0, 1].map(|i| {
+            let at = a[i] * (1.0 - u - v) + b[i] * u + c[i] * v;
+            let size = [image.width(), image.height()][i];
+            ((at.rem_euclid(1.0) * size as f32) as u32).min(size - 1)
+        });
+        image.get_pixel(x, y).0[1] > 128
+    }
+}
+
+fn subtract(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    std::array::from_fn(|i| a[i] - b[i])
+}
+
+fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    (0..3).map(|i| a[i] * b[i]).sum()
+}
+
+fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    std::array::from_fn(|i| {
+        let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+        a[j] * b[k] - a[k] * b[j]
+    })
+}

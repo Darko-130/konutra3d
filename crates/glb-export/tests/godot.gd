@@ -5,7 +5,26 @@ extends SceneTree
 func _init() -> void:
 	var figure: Node = load("res://figure.glb").instantiate()
 	var skeleton: Skeleton3D = figure.find_children("*", "Skeleton3D")[0]
-	var mesh: MeshInstance3D = figure.find_children("*", "MeshInstance3D")[0]
+	var meshes := figure.find_children("*", "MeshInstance3D")
+	var mesh: MeshInstance3D
+	var garments := {}
+	var outside: Array[MeshInstance3D] = []
+	for garment: MeshInstance3D in meshes:
+		var material: BaseMaterial3D = garment.mesh.surface_get_material(0)
+		if material.resource_name == "body":
+			mesh = garment
+			outside.push_front(garment)
+			continue
+		if garment.name == "Sneakers":
+			outside.append(garment)
+		var texture := material.albedo_texture
+		garments[garment.name] = {
+			"skin": garment.skin.get_bind_count() if garment.skin else 0,
+			"texture": texture.get_width() if texture else 0,
+			"cut_out": material.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR,
+			"color": material.albedo_color.to_html(false),
+			"skeleton": garment.get_node(garment.skeleton) == skeleton,
+		}
 	var profile := SkeletonProfileHumanoid.new()
 	var unknown := []
 	var deviation := 0.0
@@ -20,7 +39,7 @@ func _init() -> void:
 			index = profile.find_bone(profile.get_bone_parent(index))
 		var actual := skeleton.get_bone_global_rest(bone).basis.get_rotation_quaternion()
 		deviation = maxf(deviation, actual.angle_to(expected.get_rotation_quaternion()))
-	var rest := measure(skeleton, mesh)
+	var rest := measure_all(skeleton, outside)
 	var player: AnimationPlayer = figure.find_children("*", "AnimationPlayer")[0]
 	var animations := {}
 	for title in player.get_animation_list():
@@ -29,7 +48,7 @@ func _init() -> void:
 		var high := -INF
 		for step in 8:
 			pose(skeleton, animation, animation.length * step / 8.0)
-			var size := measure(skeleton, mesh)
+			var size := measure_all(skeleton, outside)
 			low = minf(low, size.low.y)
 			high = maxf(high, size.low.y)
 		animations[title] = {
@@ -50,6 +69,7 @@ func _init() -> void:
 		"heel": rest.heel,
 		"toes": rest.toes,
 		"animations": animations,
+		"garments": garments,
 	}))
 	figure.free()
 	quit()
@@ -65,6 +85,18 @@ func pose(skeleton: Skeleton3D, animation: Animation, time: float) -> void:
 			Animation.TYPE_POSITION_3D:
 				var position := animation.position_track_interpolate(track, time)
 				skeleton.set_bone_pose_position(bone, position * skeleton.motion_scale)
+
+
+# Heel and toes are those of the body, or of the shoes if they cover the feet.
+func measure_all(skeleton: Skeleton3D, meshes: Array[MeshInstance3D]) -> Dictionary:
+	var result := measure(skeleton, meshes[0])
+	for mesh in meshes.slice(1):
+		var other := measure(skeleton, mesh)
+		result.low = result.low.min(other.low)
+		result.high = result.high.max(other.high)
+		result.heel = minf(result.heel, other.heel)
+		result.toes = minf(result.toes, other.toes)
+	return result
 
 
 # Deforms the positions by hand; there is no other way without graphics.

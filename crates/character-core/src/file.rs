@@ -5,7 +5,7 @@
 //! figure is exactly the saved one.
 
 use crate::{
-    Language,
+    Garment, Language, Slot,
     character::{Character, Param, Side},
 };
 use serde_json::{Map, Value, json};
@@ -22,6 +22,7 @@ pub enum FileError {
     UnsupportedVersion(u64),
     UnknownParam(String),
     InvalidValue(String),
+    UnknownGarment(String),
 }
 
 impl FileError {
@@ -33,6 +34,7 @@ impl FileError {
                 Self::UnsupportedVersion(v) => format!("file version {v} is not supported"),
                 Self::UnknownParam(name) => format!("unknown slider “{name}”"),
                 Self::InvalidValue(name) => format!("invalid value for “{name}”"),
+                Self::UnknownGarment(name) => format!("unknown garment “{name}”"),
             },
             Language::German => match self {
                 Self::NotJson(e) => format!("kein gültiges JSON ({e})"),
@@ -40,6 +42,7 @@ impl FileError {
                 Self::UnsupportedVersion(v) => format!("Dateiversion {v} wird nicht unterstützt"),
                 Self::UnknownParam(name) => format!("unbekannter Regler „{name}“"),
                 Self::InvalidValue(name) => format!("ungültiger Wert bei „{name}“"),
+                Self::UnknownGarment(name) => format!("unbekanntes Kleidungsstück „{name}“"),
             },
         }
     }
@@ -67,11 +70,29 @@ pub fn to_json(character: &Character) -> String {
             (param.id().to_owned(), value)
         })
         .collect();
-    let file = json!({ "format": FORMAT, "version": VERSION, "values": values });
+    let outfit: Map<String, Value> = Slot::ALL
+        .into_iter()
+        .map(|slot| {
+            let garment = character.outfit.get(slot).map(Garment::id);
+            let [r, g, b] = character.outfit.color(slot);
+            let color = format!("#{r:02x}{g:02x}{b:02x}");
+            (
+                slot.id().to_owned(),
+                json!({ "garment": garment, "color": color }),
+            )
+        })
+        .collect();
+    let file = json!({
+        "format": FORMAT,
+        "version": VERSION,
+        "values": values,
+        "outfit": outfit,
+    });
     format!("{file:#}\n")
 }
 
-/// Missing sliders keep their default value.
+/// Missing sliders keep their default value. Files from before there were clothes
+/// give a figure without any.
 pub fn from_json(text: &str) -> Result<Character, FileError> {
     let file: Value = serde_json::from_str(text).map_err(|e| FileError::NotJson(e.to_string()))?;
     if file["format"] != FORMAT {
@@ -104,7 +125,33 @@ pub fn from_json(text: &str) -> Result<Character, FileError> {
             character.set(param, number(value)?);
         }
     }
+    for slot in Slot::ALL {
+        let entry = &file["outfit"][slot.id()];
+        if let Some(id) = entry["garment"].as_str() {
+            let garment = Garment::ALL
+                .iter()
+                .find(|g| g.id() == id && g.slot() == slot)
+                .ok_or_else(|| FileError::UnknownGarment(id.to_owned()))?;
+            character.outfit.wear(*garment);
+        }
+        if let Some(text) = entry["color"].as_str() {
+            let color = parse_color(text);
+            let color = color.ok_or_else(|| FileError::InvalidValue(slot.id().to_owned()))?;
+            character.outfit.set_color(slot, color);
+        }
+    }
     Ok(character)
+}
+
+/// Reads `#rrggbb`.
+fn parse_color(text: &str) -> Option<[u8; 3]> {
+    let digits = text.strip_prefix('#')?;
+    if digits.len() != 6 || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let number = u32::from_str_radix(digits, 16).ok()?;
+    let [_, r, g, b] = number.to_be_bytes();
+    Some([r, g, b])
 }
 
 #[cfg(test)]
@@ -118,6 +165,9 @@ mod tests {
             c.set_side(param, Side::Left, (i as f32 * 0.731).sin());
             c.set_side(param, Side::Right, (i as f32 * 1.317).cos() / 3.0);
         }
+        c.outfit.wear(Garment::Braid);
+        c.outfit.wear(Garment::CasualShoes);
+        c.outfit.set_color(Slot::Shoes, [1, 2, 254]);
         c
     }
 
@@ -152,6 +202,21 @@ mod tests {
             file("1", r#""Tail":1"#),
             Err(FileError::UnknownParam("Tail".into()))
         );
+        let outfit = |text: &str| {
+            from_json(&format!(
+                r#"{{"format":"charakter-editor","version":1,"values":{{}},"outfit":{{{text}}}}}"#
+            ))
+        };
+        for wrong in ["Cape", "Jeans"] {
+            assert_eq!(
+                outfit(&format!(r#""Hair":{{"garment":"{wrong}"}}"#)),
+                Err(FileError::UnknownGarment(wrong.into()))
+            );
+        }
+        for bad in ["red", "#12345", "#+12345", "#ääa"] {
+            let result = outfit(&format!(r#""Top":{{"color":"{bad}"}}"#));
+            assert_eq!(result, Err(FileError::InvalidValue("Top".into())));
+        }
         for bad in [r#""Weight":3"#, r#""Weight":"x""#, r#""EarSize":0.5"#] {
             assert!(matches!(file("1", bad), Err(FileError::InvalidValue(_))));
         }

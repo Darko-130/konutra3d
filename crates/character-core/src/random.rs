@@ -1,6 +1,6 @@
 //! Random but believable figures.
 
-use crate::{Character, Param, Region};
+use crate::{Character, Garment, Outfit, Param, Region, Slot};
 
 impl Character {
     /// Rerolls all sliders of the regions, the same for both sides of the body.
@@ -14,6 +14,48 @@ impl Character {
                 self.set(param, value);
             }
         }
+    }
+}
+
+impl Outfit {
+    /// Something to wear for every part of the body, in colours that suit it.
+    pub fn random(seed: u64) -> Self {
+        const HAIR: &[[u8; 3]] = &[
+            [38, 30, 28],
+            [92, 62, 42],
+            [136, 92, 56],
+            [214, 178, 120],
+            [150, 66, 36],
+            [168, 166, 164],
+        ];
+        const TOPS: &[[u8; 3]] = &[
+            [232, 230, 224],
+            [52, 54, 58],
+            [84, 128, 172],
+            [176, 62, 58],
+            [92, 136, 96],
+            [214, 168, 72],
+            [128, 98, 150],
+        ];
+        const BOTTOMS: &[[u8; 3]] = &[[66, 82, 116], [48, 50, 56], [146, 128, 102], [98, 104, 84]];
+        const SHOES: &[[u8; 3]] = &[[52, 48, 46], [104, 72, 50], [226, 224, 220]];
+
+        let mut random = Random(seed);
+        let mut outfit = Self::default();
+        for (slot, colors) in Slot::ALL.into_iter().zip([HAIR, TOPS, BOTTOMS, SHOES]) {
+            let fitting: Vec<Garment> = Garment::ALL
+                .iter()
+                .copied()
+                .filter(|garment| garment.slot() == slot)
+                .collect();
+            outfit.wear(*random.choose(&fitting));
+            outfit.set_color(slot, *random.choose(colors));
+        }
+        if outfit.get(Slot::Top) == Some(Garment::SuitJacket) {
+            outfit.wear(Garment::SuitTrousers);
+            outfit.set_color(Slot::Bottom, outfit.color(Slot::Top));
+        }
+        outfit
     }
 }
 
@@ -48,6 +90,10 @@ impl Random {
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         z ^ (z >> 31)
+    }
+
+    fn choose<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+        &items[(self.next() % items.len() as u64) as usize]
     }
 
     /// Uniform from 0 to just below 1.
@@ -102,5 +148,16 @@ mod tests {
         }
         let mean = heights.iter().sum::<f32>() / heights.len() as f32;
         assert!((1.6..1.78).contains(&mean), "{mean}");
+    }
+
+    #[test]
+    fn random_outfits_are_complete_and_varied() {
+        let outfits: Vec<Outfit> = (0..200).map(Outfit::random).collect();
+        assert!(outfits.iter().all(|o| o.worn().count() == Slot::ALL.len()));
+        assert_eq!(outfits[7], Outfit::random(7));
+        for garment in Garment::ALL {
+            let worn = outfits.iter().any(|o| o.worn().any(|g| g == *garment));
+            assert!(worn, "{garment:?}");
+        }
     }
 }

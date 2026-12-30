@@ -3,13 +3,15 @@
 *[Deutsch](README.de.md)*
 
 A desktop app for Linux (Wayland and X11) for shaping 3D human characters. It
-offers sliders for body and face, direct shaping with the mouse, presets, random
-figures, motions, undo, saving and loading, and GLB export with a skeleton. The
+offers sliders for body and face, direct shaping with the mouse, hair and
+clothes, presets, random figures, motions, undo, saving and loading, and GLB export with a skeleton. The
 user interface is available in English and German.
 
-Status: **milestone 7**.
+Status: **milestone 8**.
 
 ![Face tab with sliders and a close-up of the head](docs/face.png)
+
+![Clothes tab with a dressed figure](docs/clothes.png)
 
 ![Motion tab with a running figure](docs/motion.png)
 
@@ -80,12 +82,13 @@ All shortcuts at a glance: [SHORTCUTS.md](SHORTCUTS.md)
 | Middle-drag or Shift + drag | Pan |
 | Mouse wheel | Zoom |
 | `1`–`7` | Full body, face, upper body, legs, side, back, face profile |
-| “Body” / “Face” / “Motion” | Switch the group of sliders; the camera follows |
+| “Body” / “Face” / “Clothes” / “Motion” | Switch between the tabs; the camera follows |
 | “Presets” | Use one of nine ready-made figures |
-| “Random” | Randomise the whole figure, only the body or only the face |
+| “Random” | Randomise the whole figure, only the body, only the face or only the clothes |
 | Drag a slider | Change the shape; numbers can also be typed in |
 | Double-click a slider name | Reset the slider |
 | `Space` in the “Motion” tab | Pause and resume |
+| “Show clothes” off | Hide hair and clothes in the editor while shaping the body |
 | “Symmetric” off | Shape arms, legs, eyes, cheeks and ears per side |
 | `Ctrl+Z`, `Ctrl+Shift+Z` or `Ctrl+Y` | Undo, redo |
 | `Ctrl+N`, `Ctrl+O`, `Ctrl+S`, `Ctrl+Shift+S` | New, open, save, save as |
@@ -99,6 +102,21 @@ Presets and random figures can be undone.
 
 The app starts in English and remembers the chosen language in
 `~/.config/konutra3d/language` (or below `$XDG_CONFIG_HOME`).
+
+## Hair and clothes
+
+The “Clothes” tab offers 10 hairstyles, 8 tops, 6 bottoms and 3 pairs of shoes. All
+of them can be combined and take on any colour. Shirts below jackets stay white.
+Presets change the body and keep the clothes.
+
+Garments follow every body shape and motion. Skin that is out of sight below them
+is left out, and garments give way where the body would poke through. They are not
+simulated cloth: in wide movements, such as running in the skirt, a leg can still
+show through at the hem.
+
+Both exports contain what the figure wears as separate objects on the same
+skeleton, each with its own material and a grey texture that is multiplied by the
+chosen colour. “Show clothes” does not affect the export.
 
 ## Motions
 
@@ -118,7 +136,7 @@ slide. In Godot all of them loop except `Jump`.
 
 | Crate | Purpose |
 |---|---|
-| `character-core` | Slider values, presets, random figures, morphing, skeleton, motions, zones, undo, file format and languages, without Bevy |
+| `character-core` | Slider values, presets, random figures, morphing, clothes, skeleton, motions, zones, undo, file format and languages, without Bevy |
 | `glb-export` | Writes a figure as GLB |
 | `editor-app` | Rendering, camera and user interface |
 | `asset-baker` | Converts MakeHuman data into `assets/*.bin` |
@@ -130,14 +148,16 @@ Interface texts are written in both languages side by side, as in
 
 Figures are stored as versioned JSON. Every slider has a fixed name and a value
 from −1 to 1; paired sliders have `left` and `right` from the figure's point of
-view. Numbers are stored without loss, so a loaded figure is exactly the saved one.
+view. Clothes are stored in `outfit` with a
+name and colour for each slot. Numbers are stored without loss, so a loaded figure is exactly the saved one.
 The editor rejects files with an unknown version. Files do not depend on the
 language of the interface.
 
 ## GLB export
 
 The file contains the figure in its rest pose with normals and UVs, in metres, Y up,
-facing +Z. Topology, UVs and bones are the same for every figure. The joints of the
+facing +Z. Topology, UVs and bones are the same for every figure that
+wears the same clothes. The joints of the
 163 bones (including fingers, toes and face) move with the proportions. Each vertex
 is attached to at most four bones. Body, eyes, teeth and tongue have separate grey
 materials.
@@ -206,11 +226,23 @@ released its assets under **CC0 1.0**; the text is in
 the AGPL and is not used here.
 
 Body, eyes, teeth and tongue are included. The helper geometry for clothes and hair
-is left out, as are the child and genital targets. The targets in use are listed in
-`crates/character-core/src/morph.rs`. To regenerate the files:
+is only used to fit garments; child and genital targets are left out. The targets in use are listed in
+`crates/character-core/src/morph.rs`. 
+
+Hair, clothes and shoes (`assets/wardrobe.bin`, `assets/garments/`) come from
+MakeHuman 1.1.1. Its files from 2016 still name the AGPL; MakeHuman has since
+released them under CC0 1.0. Details are in
+`assets/licenses/MakeHuman-clothes.md`.
+
+To regenerate the files:
 
 ```sh
 git clone https://github.com/makehumancommunity/makehuman.git
 git -C makehuman checkout a8bc2d54ff0ac92e78ff71431b1023eda42bf482
-cargo run -p asset-baker -- makehuman assets
+curl -O http://archive.ubuntu.com/ubuntu/pool/universe/m/makehuman/makehuman-data_1.1.1-1_all.deb
+dpkg-deb -x makehuman-data_1.1.1-1_all.deb clothes
+# Needs numpy and Pillow.
+python3 crates/asset-baker/garments.py clothes/usr/share/makehuman/data \
+    makehuman/makehuman/data/3dobjs/base.obj . assets/garments
+cargo run --release -p asset-baker -- makehuman garments.json assets
 ```

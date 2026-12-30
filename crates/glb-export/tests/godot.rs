@@ -1,7 +1,7 @@
 //! Checks the export for Godot in Godot itself, without a window.
 
 use character_core::{
-    Character, Morpher, Param,
+    Character, Garment, Morpher, Param, Slot,
     animation::{Animator, Motion},
     mesh::bounds,
 };
@@ -53,7 +53,8 @@ fn check(character: &Character, name: &str) {
 
     // Straightened legs make the T-pose slightly taller than the rest pose.
     let (low, high) = bounds(&morpher.positions(character));
-    let growth = number("height") - (high[1] - low[1]);
+    let soles = morpher.figure(character).lift;
+    let growth = number("height") - (high[1] - low[1]) - soles;
     assert!((-0.01..0.05).contains(&growth), "{report}");
     assert!(number("width") > high[0] - low[0], "{report}");
     let animations = report["animations"].as_object().unwrap();
@@ -72,6 +73,17 @@ fn check(character: &Character, name: &str) {
         if motion == Motion::Jump {
             assert!(number("highest") > 0.2, "{animation}");
         }
+    }
+    let garments = report["garments"].as_object().unwrap();
+    assert_eq!(garments.len(), character.outfit.worn().count());
+    for garment in character.outfit.worn() {
+        let found = &garments[garment.id()];
+        assert_eq!(found["skeleton"], true, "{found}");
+        assert_eq!(found["texture"].as_f64(), Some(512.0), "{found}");
+        assert_eq!(found["cut_out"], garment.slot() == Slot::Hair, "{found}");
+        assert!(found["skin"].as_f64().unwrap() > 50.0, "{found}");
+        let [r, g, b] = character.outfit.color(garment.slot());
+        assert_eq!(found["color"], format!("{r:02x}{g:02x}{b:02x}"));
     }
     // The figure stands flat on the floor.
     assert!(number("heel").abs() < 0.02, "{report}");
@@ -93,7 +105,16 @@ fn godot_imports_the_export() {
     ] {
         extreme.set(param, value);
     }
+    let mut dressed = Character::default();
+    dressed.outfit.wear(Garment::Braid);
+    dressed.outfit.wear(Garment::Shirt);
+    dressed.outfit.wear(Garment::Skirt);
+    let mut in_shoes = extreme.clone();
+    in_shoes.outfit.wear(Garment::Jeans);
+    in_shoes.outfit.wear(Garment::Sneakers);
     std::thread::scope(|scope| {
+        scope.spawn(|| check(&dressed, "dressed"));
+        scope.spawn(|| check(&in_shoes, "shoes"));
         scope.spawn(|| check(&Character::default(), "neutral"));
         scope.spawn(|| check(&extreme, "extreme"));
     });

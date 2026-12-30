@@ -44,7 +44,7 @@ Use the number row above the letters. The number pad does not work for this.
 
 | Input | What it does |
 |---|---|
-| Left-drag on the body | Shape the highlighted zone, in the “Body” and “Face” tabs |
+| Left-drag on the body | Shape the highlighted zone, in all tabs except “Motion” |
 | Left-drag beside the body | Rotate the view |
 | Right-drag | Rotate the view, also when starting on the body |
 | Middle-drag | Pan the view |

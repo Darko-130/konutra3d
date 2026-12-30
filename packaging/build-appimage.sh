@@ -26,7 +26,7 @@ install -Dm644 packaging/konutra3d.svg "$dir/usr/share/icons/hicolor/scalable/ap
 licenses=$dir/usr/share/doc/konutra3d/licenses
 python3 packaging/licenses.py "$triple" "$licenses"
 cp LICENSE "$dir/usr/share/doc/konutra3d/"
-cp assets/licenses/MakeHuman-CC0-1.0.md "$licenses/"
+cp assets/licenses/*.md "$licenses/"
 ln -s usr/bin/konutra3d "$dir/AppRun"
 ln -s usr/share/applications/konutra3d.desktop "$dir/konutra3d.desktop"
 ln -s usr/share/icons/hicolor/scalable/apps/konutra3d.svg "$dir/konutra3d.svg"

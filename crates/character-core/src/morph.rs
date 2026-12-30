@@ -4,7 +4,9 @@ use crate::{
     asset::AssetError,
     character::{Character, Param, Region, Side},
     mesh::BaseMesh,
+    outfit::Slot,
     skeleton::Skeleton,
+    wardrobe::Wardrobe,
 };
 
 /// Offsets of individual positions, stored as 16-bit numbers. Offset in metres
@@ -351,12 +353,20 @@ pub struct Morpher {
     base: BaseMesh,
     targets: Vec<(Binding, Target)>,
     skeleton: Skeleton,
+    wardrobe: Wardrobe,
 }
 
-/// Finished figure in metres, with its feet on the floor.
+/// Finished figure in metres, with its feet or shoes on the floor.
+#[derive(Default)]
 pub struct Figure {
     pub positions: Vec<[f32; 3]>,
     pub joints: Vec<[f32; 3]>,
+    /// What garments hang on: the naked figure and invisible points around it.
+    pub anchors: Vec<[f32; 3]>,
+    /// Normals of the naked figure.
+    pub normals: Vec<[f32; 3]>,
+    /// How far the soles of the shoes raise the figure.
+    pub lift: f32,
 }
 
 /// Effect of a slider on a position of the figure.
@@ -372,8 +382,10 @@ impl Morpher {
         base: BaseMesh,
         targets: Vec<Target>,
         skeleton: Skeleton,
+        mut wardrobe: Wardrobe,
     ) -> Result<Self, AssetError> {
         check_skeleton(&skeleton, &base)?;
+        wardrobe.prepare(&base, skeleton.bones.len())?;
         let mut by_name: std::collections::HashMap<_, _> =
             targets.into_iter().map(|t| (t.name.clone(), t)).collect();
         let targets = bindings()
@@ -387,7 +399,7 @@ impl Morpher {
                     .iter()
                     .any(|d| usize::from(d.position) >= base.positions.len())
                 {
-                    return Err(AssetError::InvalidData("Punktindex im Morph-Target"));
+                    return Err(AssetError::InvalidData("position index in a morph target"));
                 }
                 Ok((binding, target))
             })
@@ -396,7 +408,7 @@ impl Morpher {
             .iter()
             .any(|(_, t)| !t.deltas.is_sorted_by_key(|d| d.position))
         {
-            return Err(AssetError::InvalidData("Reihenfolge im Morph-Target"));
+            return Err(AssetError::InvalidData("order in a morph target"));
         }
         if skeleton.targets.len() != targets.len()
             || skeleton
@@ -407,10 +419,15 @@ impl Morpher {
         {
             return Err(AssetError::InvalidData("morph targets of the joints"));
         }
+        let names = targets.iter().map(|(binding, _)| &binding.target);
+        if !wardrobe.targets.iter().map(|t| &t.name).eq(names) {
+            return Err(AssetError::InvalidData("morph targets of the garments"));
+        }
         Ok(Self {
             base,
             targets,
             skeleton,
+            wardrobe,
         })
     }
 
@@ -420,6 +437,7 @@ impl Morpher {
             asset::decode(asset::EMBEDDED_BASE_MESH)?,
             asset::decode_targets(asset::EMBEDDED_TARGETS)?,
             asset::decode_skeleton(asset::EMBEDDED_SKELETON)?,
+            asset::decode_wardrobe(asset::EMBEDDED_WARDROBE)?,
         )
     }
 
@@ -503,7 +521,11 @@ impl Morpher {
         &self.skeleton
     }
 
-    /// Positions of the figure in metres, with its feet on the floor.
+    pub fn wardrobe(&self) -> &Wardrobe {
+        &self.wardrobe
+    }
+
+    /// Positions of the barefoot figure in metres, with its feet on the floor.
     pub fn positions(&self, character: &Character) -> Vec<[f32; 3]> {
         let mut positions = self.base.positions.clone();
         for (binding, target) in &self.targets {
@@ -514,19 +536,44 @@ impl Morpher {
         positions
     }
 
-    /// Positions and joints of the figure.
+    /// Positions and joints of the figure, standing in its shoes if it wears any.
     pub fn figure(&self, character: &Character) -> Figure {
         let mut positions = self.base.positions.clone();
         let mut joints = self.skeleton.joints.clone();
-        for ((binding, target), joint_target) in self.targets.iter().zip(&self.skeleton.targets) {
+        let mut helpers = self.wardrobe.helpers.clone();
+        let others = self.skeleton.targets.iter().zip(&self.wardrobe.targets);
+        for ((binding, target), (joint_target, helper_target)) in self.targets.iter().zip(others) {
             let weight = binding.weight(character);
             target.apply(weight, &mut positions);
             joint_target.apply(weight, &mut joints);
+            helper_target.apply(weight, &mut helpers);
         }
         let ground = lowest(&positions);
         lower(&mut positions, ground);
         lower(&mut joints, ground);
-        Figure { positions, joints }
+        lower(&mut helpers, ground);
+        let normals = self.base.normals(&positions);
+        let mut figure = Figure {
+            anchors: [positions.as_slice(), &helpers].concat(),
+            positions,
+            joints,
+            normals,
+            lift: 0.0,
+        };
+        if let Some(shoes) = character.outfit.get(Slot::Shoes) {
+            let lift = -lowest(&self.wardrobe.get(shoes).fit(&figure));
+            for points in [
+                &mut figure.positions,
+                &mut figure.joints,
+                &mut figure.anchors,
+            ] {
+                lower(points, -lift);
+            }
+            figure.lift = lift;
+        }
+        self.wardrobe
+            .tuck(&character.outfit, &mut figure.positions, &figure.normals);
+        figure
     }
 }
 
@@ -759,6 +806,6 @@ mod tests {
     #[test]
     fn missing_targets_are_reported() {
         let m = morpher();
-        assert!(Morpher::new(m.base, vec![], m.skeleton).is_err());
+        assert!(Morpher::new(m.base, vec![], m.skeleton, m.wardrobe).is_err());
     }
 }

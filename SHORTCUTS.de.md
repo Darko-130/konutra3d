@@ -45,7 +45,7 @@ dafür nicht.
 
 | Eingabe | Was passiert |
 |---|---|
-| Links ziehen auf dem Körper | Eingefärbte Zone formen, in den Reitern „Körper“ und „Gesicht“ |
+| Links ziehen auf dem Körper | Eingefärbte Zone formen, in allen Reitern außer „Bewegung“ |
 | Links ziehen neben dem Körper | Ansicht drehen |
 | Rechts ziehen | Ansicht drehen, auch wenn du auf dem Körper beginnst |
 | Mit der mittleren Taste ziehen | Ansicht verschieben |

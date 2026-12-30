@@ -42,8 +42,16 @@ pub fn joint_target(name: &str, joints: &[Joint], offsets: &Offsets) -> Target {
     pack(name, moved)
 }
 
-/// Skeleton without morph targets yet, plus the joints needed to compute them.
-pub fn parse(rig: &str, weights: &str, obj: &Obj) -> Result<(Skeleton, Vec<Joint>), String> {
+/// Bones with their weights, in no particular order.
+pub type Influences = Vec<(u16, f32)>;
+
+/// Skeleton without morph targets yet, plus the joints needed to compute them
+/// and the influences on all positions in `base.obj`.
+pub fn parse(
+    rig: &str,
+    weights: &str,
+    obj: &Obj,
+) -> Result<(Skeleton, Vec<Joint>, Vec<Influences>), String> {
     let rig: Value = serde_json::from_str(rig).map_err(|e| format!("skeleton: {e}"))?;
     let weights: Value = serde_json::from_str(weights).map_err(|e| format!("weights: {e}"))?;
     let object = |value: &Value, name: &str| -> Result<Map<String, Value>, String> {
@@ -109,7 +117,7 @@ pub fn parse(rig: &str, weights: &str, obj: &Obj) -> Result<(Skeleton, Vec<Joint
         }
     }
 
-    let mut influences: Vec<Vec<(u16, f32)>> = vec![Vec::new(); obj.mesh.positions.len()];
+    let mut influences: Vec<Influences> = vec![Vec::new(); obj.points.len()];
     for (name, list) in object(&weights, "weights")? {
         let bone = *bone_ids
             .get(&name)
@@ -118,16 +126,16 @@ pub fn parse(rig: &str, weights: &str, obj: &Obj) -> Result<(Skeleton, Vec<Joint
             let (Some(point), Some(weight)) = (entry[0].as_u64(), entry[1].as_f64()) else {
                 return Err(format!("weights of {name} are invalid"));
             };
-            if let Some(&id) = obj.ids.get(&(point as usize)) {
-                influences[id as usize].push((bone, weight as f32));
+            if let Some(list) = influences.get_mut(point as usize) {
+                list.push((bone, weight as f32));
             }
         }
     }
-    let weights = influences
-        .into_iter()
-        .map(strongest)
-        .collect::<Option<Vec<_>>>()
-        .ok_or("a position has no weights")?;
+    let mut weights = vec![Weights::default(); obj.mesh.positions.len()];
+    for (&point, &id) in &obj.ids {
+        weights[id as usize] =
+            strongest(influences[point].clone()).ok_or("a position has no weights")?;
+    }
 
     Ok((
         Skeleton {
@@ -137,11 +145,12 @@ pub fn parse(rig: &str, weights: &str, obj: &Obj) -> Result<(Skeleton, Vec<Joint
             targets: Vec::new(),
         },
         joints,
+        influences,
     ))
 }
 
 /// Keeps the strongest influences and scales their sum to 1.
-fn strongest(mut influences: Vec<(u16, f32)>) -> Option<Weights> {
+pub fn strongest(mut influences: Influences) -> Option<Weights> {
     influences.retain(|(_, weight)| *weight > 0.0);
     influences.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
     influences.truncate(INFLUENCES);

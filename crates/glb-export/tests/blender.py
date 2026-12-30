@@ -11,7 +11,9 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=sys.argv[-1])
 
 armature = next(o for o in bpy.data.objects if o.type == "ARMATURE")
-figure = next(o for o in bpy.data.objects if o.type == "MESH" and o.vertex_groups)
+skinned = [o for o in bpy.data.objects if o.type == "MESH" and o.vertex_groups]
+figure = next(o for o in skinned if "body" in o.data.materials)
+garments = [o for o in skinned if o != figure]
 
 # The importer would otherwise show a motion instead of the rest pose.
 animations = sorted(action.name for action in bpy.data.actions)
@@ -25,13 +27,14 @@ def gltf(v):
     return [v.x, v.z, -v.y]
 
 
-def deformed():
+def deformed(figure=figure):
     evaluated = figure.evaluated_get(bpy.context.evaluated_depsgraph_get())
     return [gltf(figure.matrix_world @ v.co) for v in evaluated.data.vertices]
 
 
 rest = [gltf(figure.matrix_world @ v.co) for v in figure.data.vertices]
 unposed = deformed()
+garments_unposed = [deformed(o) for o in garments]
 mesh = figure.data
 mesh.calc_loop_triangles()
 if hasattr(mesh, "calc_normals_split"):  # needed before Blender 4.1
@@ -42,6 +45,19 @@ knee = armature.pose.bones["lowerleg01.L"]
 knee.matrix_basis = Matrix.Rotation(math.radians(-60), 4, "X")
 bpy.context.view_layer.update()
 bent = deformed()
+
+
+def garment_report(o, before):
+    after = deformed(o)
+    images = [n.image for n in o.data.materials[0].node_tree.nodes if n.type == "TEX_IMAGE"]
+    return {
+        "low": min(p[1] for p in before),
+        "high": max(p[1] for p in before),
+        "moved": sum(math.dist(a, b) > 0.01 for a, b in zip(before, after)),
+        "images": [list(i.size) for i in images],
+    }
+
+
 moved = [i for i in range(len(bent)) if math.dist(bent[i], unposed[i]) > 0.01]
 
 uvs = [tuple(l.uv) for l in mesh.uv_layers[0].data]
@@ -52,6 +68,9 @@ outward = sum(
 )
 report = {
     "animations": animations,
+    "garments": {
+        o.name: garment_report(o, before) for o, before in zip(garments, garments_unposed)
+    },
     "low": [min(p[a] for p in rest) for a in range(3)],
     "high": [max(p[a] for p in rest) for a in range(3)],
     "rest_error": max(math.dist(a, b) for a, b in zip(rest, unposed)),

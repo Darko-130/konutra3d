@@ -1,6 +1,6 @@
 //! Plays motions on the figure.
 
-use crate::scene::{Figure, FigureMesh, Shape, ShapeSet, Shaper, set_shape};
+use crate::scene::{Figure, FigureMesh, Shape, ShapeSet, Shaper, Worn, set_shape};
 use bevy::prelude::*;
 use bevy_egui::input::EguiWantsInput;
 use character_core::animation::{Animator, Motion};
@@ -61,20 +61,27 @@ fn animate(
     mut animator: Local<Option<Animator>>,
     mut shown: Local<Option<(Motion, f32)>>,
     handle: Single<&Mesh3d, With<FigureMesh>>,
+    worn: Query<(&Worn, &Mesh3d)>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
     let base = shaper.0.base();
     if !playback.active {
         // Back to the rest pose, once.
-        if shown.take().is_some()
-            && let Some(mut mesh) = meshes.get_mut(&handle.0)
-        {
-            set_shape(&mut mesh, base, &shape.positions);
+        if shown.take().is_some() {
+            if let Some(mut mesh) = meshes.get_mut(&handle.0) {
+                set_shape(&mut mesh, base, &shape.positions);
+            }
+            for (worn, handle) in &worn {
+                if let Some(mut mesh) = meshes.get_mut(&handle.0) {
+                    let garment = shaper.0.wardrobe().get(worn.garment);
+                    set_shape(&mut mesh, &garment.mesh, &worn.positions);
+                }
+            }
         }
         *animator = None;
         return;
     }
-    if animator.is_none() || figure.is_changed() {
+    if animator.is_none() || shape.is_changed() {
         *animator = Some(Animator::new(shaper.0.skeleton(), &shape.joints, &figure.0));
         *shown = None;
     }
@@ -94,5 +101,12 @@ fn animate(
     if let Some(mut mesh) = meshes.get_mut(&handle.0) {
         set_shape(&mut mesh, base, &positions);
         *shown = Some(now);
+    }
+    for (worn, handle) in &worn {
+        let garment = shaper.0.wardrobe().get(worn.garment);
+        let positions = pose.skin(&garment.weights, &worn.positions);
+        if let Some(mut mesh) = meshes.get_mut(&handle.0) {
+            set_shape(&mut mesh, &garment.mesh, &positions);
+        }
     }
 }

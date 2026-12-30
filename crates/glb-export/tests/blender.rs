@@ -1,6 +1,8 @@
 //! Checks the export in a real program: Blender without its interface.
 
-use character_core::{Character, Morpher, Param, animation::Motion, character::Side, mesh::bounds};
+use character_core::{
+    Character, Garment, Morpher, Param, animation::Motion, character::Side, mesh::bounds,
+};
 use serde_json::Value;
 use std::process::Command;
 
@@ -96,6 +98,38 @@ fn check(character: &Character, name: &str) {
     assert!(report["foot_back"].as_f64().unwrap() < -0.1);
 }
 
+fn check_dressed() {
+    let morpher = Morpher::embedded().unwrap();
+    let mut character = Character::default();
+    let worn = [
+        Garment::Ponytail,
+        Garment::SuitJacket,
+        Garment::Jeans,
+        Garment::CasualShoes,
+    ];
+    for garment in worn {
+        character.outfit.wear(garment);
+    }
+    let report = import(&morpher, &character, "dressed");
+    let garments = report["garments"].as_object().unwrap();
+    assert_eq!(garments.len(), worn.len(), "{garments:?}");
+    let number = |name: &str, key: &str| garments[name][key].as_f64().unwrap();
+    for garment in worn {
+        let size = serde_json::json!([[512, 512]]);
+        assert_eq!(garments[garment.id()]["images"], size);
+    }
+    // The figure stands on the soles of its shoes.
+    assert!(number("CasualShoes", "low").abs() < 1e-3);
+    assert!(number("Ponytail", "high") > number("SuitJacket", "high"));
+    // The bent knee takes trousers and shoe along, but nothing above.
+    assert!(number("Jeans", "moved") > 50.0);
+    assert!(number("CasualShoes", "moved") > 50.0);
+    assert_eq!(number("Ponytail", "moved"), 0.0);
+    assert_eq!(number("SuitJacket", "moved"), 0.0);
+    let triangles = report["triangles"].as_u64().unwrap() as usize;
+    assert!(triangles < morpher.base().triangles.len());
+}
+
 #[test]
 fn blender_reads_the_export() {
     if Command::new("blender").arg("--version").output().is_err() {
@@ -113,6 +147,7 @@ fn blender_reads_the_export() {
     }
     extreme.set_side(Param::ThighFat, Side::Left, 1.0);
     std::thread::scope(|scope| {
+        scope.spawn(check_dressed);
         scope.spawn(|| check(&Character::default(), "neutral"));
         scope.spawn(|| check(&extreme, "extreme"));
     });

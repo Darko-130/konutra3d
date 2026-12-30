@@ -1,7 +1,8 @@
 //! Writes a figure with its skeleton as GLB (binary glTF 2.0).
 //!
 //! Dimensions in metres, Y points up, the figure faces +Z, as glTF specifies.
-//! Topology, UVs and bones are the same for every figure.
+//! Topology, UVs and bones are the same for every figure that wears the same
+//! garments; skin below clothes is left out.
 
 mod animation;
 mod godot;
@@ -10,9 +11,11 @@ mod rig;
 pub use godot::import_settings as godot_import_settings;
 
 use character_core::{
-    Character, Morpher,
+    Character, Morpher, Slot,
     animation::Animator,
     mesh::{BaseMesh, Part, bounds},
+    skeleton::Weights,
+    wardrobe::{HAIR_CUTOFF, TINTED, UNTINTED},
 };
 use glam::{Mat3, Mat4, Quat, Vec3};
 use rig::Rig;
@@ -32,16 +35,14 @@ const CREDIT: &str = "Character created with Konutra3D (https://github.com/Darko
 /// All bones, including those for facial expressions and single toes.
 pub fn to_glb(morpher: &Morpher, character: &Character, name: &str) -> Vec<u8> {
     let rig = Rig::full(morpher.skeleton());
-    let groups = rig::separate(&morpher.base().parts);
-    write(morpher, character, name, &rig, &groups, "")
+    write(morpher, character, name, &rig, rig::separate, "")
 }
 
 /// Compact skeleton with the bone names of Godot's humanoid profile.
 pub fn to_godot_glb(morpher: &Morpher, character: &Character, name: &str) -> Vec<u8> {
     let rig = Rig::humanoid(morpher.skeleton());
-    let groups = rig::grouped(&morpher.base().parts);
     // Godot recognises loops by this suffix and removes it on import.
-    write(morpher, character, name, &rig, &groups, "-loop")
+    write(morpher, character, name, &rig, rig::grouped, "-loop")
 }
 
 fn write(
@@ -49,63 +50,83 @@ fn write(
     character: &Character,
     name: &str,
     rig: &Rig,
-    groups: &[(&str, Vec<&Part>)],
+    groups: impl Fn(&[Part]) -> Vec<(&str, Vec<&Part>)>,
     loop_suffix: &str,
 ) -> Vec<u8> {
     let figure = morpher.figure(character);
-    let base = morpher.base();
-    let normals = base.normals(&figure.positions);
+    let dressed = morpher.wardrobe().dress(morpher.base(), &character.outfit);
     let mut buffers = Buffers::default();
+    let mut materials = Vec::new();
+    let mut textures = Vec::new();
 
-    let primitives: Vec<Value> = groups
-        .iter()
-        .enumerate()
-        .map(|(material, (_, parts))| {
-            let (vertices, indices) = geometry(base, parts);
-            let points = || vertices.iter().map(|&v| base.vertices[v].position as usize);
-            let positions: Vec<_> = points().map(|p| figure.positions[p]).collect();
-            let (min, max) = bounds(&positions);
-            let position = buffers.floats("VEC3", ARRAY_BUFFER, &positions);
-            buffers.accessors[position]["min"] = json!(min);
-            buffers.accessors[position]["max"] = json!(max);
-            let normals: Vec<_> = points().map(|p| normals[p]).collect();
-            let uvs: Vec<_> = vertices.iter().map(|&v| base.vertices[v].uv).collect();
-            let joints: Vec<u8> = points()
-                .flat_map(|p| rig.weights[p].bones)
-                .flat_map(u16::to_le_bytes)
-                .collect();
-            let weights: Vec<_> = points().map(|p| rig.weights[p].weights).collect();
-            let index_bytes: Vec<u8> = indices.iter().flat_map(|i| i.to_le_bytes()).collect();
-            json!({
-                "attributes": {
-                    "POSITION": position,
-                    "NORMAL": buffers.floats("VEC3", ARRAY_BUFFER, &normals),
-                    "TEXCOORD_0": buffers.floats("VEC2", ARRAY_BUFFER, &uvs),
-                    "JOINTS_0": buffers.add(
-                        "VEC4", UNSIGNED_SHORT, Some(ARRAY_BUFFER), vertices.len(), &joints,
-                    ),
-                    "WEIGHTS_0": buffers.floats("VEC4", ARRAY_BUFFER, &weights),
-                },
-                "indices": buffers.add(
-                    "SCALAR", UNSIGNED_INT, Some(ELEMENT_ARRAY_BUFFER), indices.len(), &index_bytes,
-                ),
-                "material": material,
-            })
-        })
-        .collect();
-    let materials: Vec<Value> = groups
-        .iter()
-        .map(|(name, _)| {
-            json!({
-                "name": name,
+    let base = Surface {
+        mesh: &dressed.body,
+        normals: morpher.base().normals(&figure.positions),
+        positions: &figure.positions,
+        weights: rig.weights(&morpher.skeleton().weights),
+    };
+    let mut primitives = Vec::new();
+    for (name, parts) in groups(&dressed.body.parts) {
+        // Shoes can hide a whole part, and empty ones are not allowed.
+        if parts.iter().all(|part| part.triangle_count == 0) {
+            continue;
+        }
+        primitives.push(base.primitive(&parts, materials.len(), &mut buffers));
+        materials.push(json!({
+            "name": name,
+            "pbrMetallicRoughness": {
+                "baseColorFactor": [0.5, 0.5, 0.5, 1.0],
+                "metallicFactor": 0.0,
+                "roughnessFactor": 0.8,
+            },
+        }));
+    }
+    let mut meshes = vec![json!({ "name": name, "primitives": primitives })];
+
+    // Separate objects, so that games can swap or hide them.
+    for (garment, mesh) in &dressed.garments {
+        let source = morpher.wardrobe().get(*garment);
+        let positions = morpher.wardrobe().fit(*garment, &character.outfit, &figure);
+        let surface = Surface {
+            mesh,
+            normals: source.mesh.normals(&positions),
+            positions: &positions,
+            weights: rig.weights(&source.weights),
+        };
+        textures.push(json!({
+            "name": garment.id(),
+            "mimeType": "image/png",
+            "bufferView": buffers.image(garment.texture()),
+        }));
+        let mut primitives = Vec::new();
+        for part in mesh.parts.iter().filter(|part| part.triangle_count > 0) {
+            primitives.push(surface.primitive(&[part], materials.len(), &mut buffers));
+            let tinted = part.name == TINTED;
+            let color = if tinted {
+                character.outfit.color(garment.slot())
+            } else {
+                UNTINTED
+            };
+            let [r, g, b] = color.map(linear);
+            let suffix = if tinted { "" } else { ".inner" };
+            let mut material = json!({
+                "name": format!("{}{suffix}", garment.id()),
+                "doubleSided": true,
                 "pbrMetallicRoughness": {
-                    "baseColorFactor": [0.5, 0.5, 0.5, 1.0],
+                    "baseColorFactor": [r, g, b, 1.0],
+                    "baseColorTexture": { "index": textures.len() - 1 },
                     "metallicFactor": 0.0,
-                    "roughnessFactor": 0.8,
+                    "roughnessFactor": 0.85,
                 },
-            })
-        })
-        .collect();
+            });
+            if garment.slot() == Slot::Hair {
+                material["alphaMode"] = json!("MASK");
+                material["alphaCutoff"] = json!(HAIR_CUTOFF);
+            }
+            materials.push(material);
+        }
+        meshes.push(json!({ "name": garment.id(), "primitives": primitives }));
+    }
 
     let frames: Vec<(Vec3, Quat)> = rig
         .bones
@@ -161,12 +182,13 @@ fn write(
 
     // The figure sits beside the skeleton: glTF ignores the placement of
     // skinned meshes.
-    let figure_node = nodes.len();
-    nodes.push(json!({ "name": name, "mesh": 0, "skin": 0 }));
     let mut scene_nodes = roots.clone();
-    scene_nodes.push(figure_node);
+    for (index, mesh) in meshes.iter().enumerate() {
+        scene_nodes.push(nodes.len());
+        nodes.push(json!({ "name": mesh["name"], "mesh": index, "skin": 0 }));
+    }
 
-    let document = json!({
+    let mut document = json!({
         "asset": {
             "version": "2.0",
             "generator": "Konutra3D",
@@ -175,7 +197,7 @@ fn write(
         "scene": 0,
         "scenes": [{ "name": name, "nodes": scene_nodes }],
         "nodes": nodes,
-        "meshes": [{ "name": name, "primitives": primitives }],
+        "meshes": meshes,
         "materials": materials,
         "skins": [{
             "name": "Skeleton",
@@ -188,7 +210,69 @@ fn write(
         "bufferViews": buffers.views,
         "buffers": [{ "byteLength": buffers.bytes.len() }],
     });
+    // Empty lists are not allowed.
+    if !textures.is_empty() {
+        let references = (0..textures.len()).map(|i| json!({ "source": i, "sampler": 0 }));
+        document["textures"] = references.collect();
+        document["images"] = json!(textures);
+        // Smooth, with mipmaps, repeating.
+        document["samplers"] = json!([{ "magFilter": 9729, "minFilter": 9987 }]);
+    }
     container(document.to_string().into_bytes(), buffers.bytes)
+}
+
+/// A mesh with everything that is stored per position.
+struct Surface<'a> {
+    mesh: &'a BaseMesh,
+    positions: &'a [[f32; 3]],
+    normals: Vec<[f32; 3]>,
+    weights: Vec<Weights>,
+}
+
+impl Surface<'_> {
+    fn primitive(&self, parts: &[&Part], material: usize, buffers: &mut Buffers) -> Value {
+        let (vertices, indices) = geometry(self.mesh, parts);
+        let all = &self.mesh.vertices;
+        let points = || vertices.iter().map(|&v| all[v].position as usize);
+        let positions: Vec<_> = points().map(|p| self.positions[p]).collect();
+        let (min, max) = bounds(&positions);
+        let position = buffers.floats("VEC3", ARRAY_BUFFER, &positions);
+        buffers.accessors[position]["min"] = json!(min);
+        buffers.accessors[position]["max"] = json!(max);
+        let normals: Vec<_> = points().map(|p| self.normals[p]).collect();
+        let uvs: Vec<_> = vertices.iter().map(|&v| all[v].uv).collect();
+        let joints: Vec<u8> = points()
+            .flat_map(|p| self.weights[p].bones)
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        let weights: Vec<_> = points().map(|p| self.weights[p].weights).collect();
+        let index_bytes: Vec<u8> = indices.iter().flat_map(|i| i.to_le_bytes()).collect();
+        json!({
+            "attributes": {
+                "POSITION": position,
+                "NORMAL": buffers.floats("VEC3", ARRAY_BUFFER, &normals),
+                "TEXCOORD_0": buffers.floats("VEC2", ARRAY_BUFFER, &uvs),
+                "JOINTS_0": buffers.add(
+                    "VEC4", UNSIGNED_SHORT, Some(ARRAY_BUFFER), vertices.len(), &joints,
+                ),
+                "WEIGHTS_0": buffers.floats("VEC4", ARRAY_BUFFER, &weights),
+            },
+            "indices": buffers.add(
+                "SCALAR", UNSIGNED_INT, Some(ELEMENT_ARRAY_BUFFER), indices.len(), &index_bytes,
+            ),
+            "material": material,
+        })
+    }
+}
+
+/// glTF colour factors are linear, colour pickers use sRGB.
+fn linear(value: u8) -> f32 {
+    let x = f32::from(value) / 255.0;
+    if x <= 0.04045 {
+        x / 12.92
+    } else {
+        ((x + 0.055) / 1.055).powf(2.4)
+    }
 }
 
 /// Placement of a bone in the space of its parent.
@@ -262,6 +346,18 @@ impl Buffers {
         }));
         self.views.push(view);
         self.accessors.len() - 1
+    }
+
+    /// Appends an image file and returns the index of its view.
+    fn image(&mut self, file: &[u8]) -> usize {
+        self.views.push(json!({
+            "buffer": 0,
+            "byteOffset": self.bytes.len(),
+            "byteLength": file.len(),
+        }));
+        self.bytes.extend(file);
+        self.bytes.resize(self.bytes.len().next_multiple_of(4), 0);
+        self.views.len() - 1
     }
 
     fn floats<const N: usize>(&mut self, kind: &str, target: u32, items: &[[f32; N]]) -> usize {

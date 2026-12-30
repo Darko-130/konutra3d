@@ -23,6 +23,7 @@ bevy = { workspace = true, features = [
     "wayland",
     "x11",
     "3d_bevy_render",
+    "png",
 ] }
 bevy_egui = { workspace = true, features = [
     "default_fonts",

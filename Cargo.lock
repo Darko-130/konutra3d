@@ -299,9 +299,10 @@ dependencies = [
 
 [[package]]
 name = "asset-baker"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "character-core",
+ "image",
  "serde_json",
 ]
 
@@ -1936,7 +1937,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "character-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "glam",
  "serde_json",
@@ -2260,7 +2261,7 @@ dependencies = [
 
 [[package]]
 name = "editor-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bevy",
  "bevy_egui",
@@ -2656,7 +2657,7 @@ dependencies = [
 
 [[package]]
 name = "glb-export"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "character-core",
  "glam",

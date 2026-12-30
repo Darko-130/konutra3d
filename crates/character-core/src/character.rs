@@ -6,7 +6,7 @@
 //! Paired body parts (arms, legs, eyes, cheeks, ears) have a value per side.
 //! For all other sliders both values are always equal.
 
-use crate::Language;
+use crate::{Language, Outfit};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Region {
@@ -212,11 +212,12 @@ params! {
     HipSway,         Motion,    "Hip sway",          "Hüftschwung",       0.0;
 }
 
-/// All slider values of a figure.
+/// All slider values of a figure and what it wears.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Character {
     /// Left and right value for each slider.
     values: [[f32; 2]; Param::ALL.len()],
+    pub outfit: Outfit,
 }
 
 impl Default for Character {
@@ -225,7 +226,10 @@ impl Default for Character {
         for &param in Param::ALL {
             values[param as usize] = [param.default_value(); 2];
         }
-        Self { values }
+        Self {
+            values,
+            outfit: Outfit::default(),
+        }
     }
 }
 

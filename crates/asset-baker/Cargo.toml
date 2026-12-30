@@ -8,4 +8,5 @@ license.workspace = true
 
 [dependencies]
 character-core.workspace = true
+image.workspace = true
 serde_json.workspace = true

@@ -30,8 +30,8 @@ impl RigBone {
 
 pub struct Rig {
     pub bones: Vec<RigBone>,
-    /// For each position of the base mesh.
-    pub weights: Vec<Weights>,
+    /// For each bone of the source skeleton the one that replaces it.
+    targets: Vec<usize>,
 }
 
 impl Rig {
@@ -44,7 +44,7 @@ impl Rig {
         });
         Self {
             bones: bones.collect(),
-            weights: skeleton.weights.clone(),
+            targets: (0..skeleton.bones.len()).collect(),
         }
     }
 
@@ -100,12 +100,17 @@ impl Rig {
                 });
             }
         }
-        let weights = skeleton
-            .weights
-            .iter()
-            .map(|weights| merge(weights, |bone| targets[bone].expect("root is assigned")))
-            .collect();
-        Self { bones, weights }
+        let targets = targets.into_iter();
+        Self {
+            bones,
+            targets: targets.map(|t| t.expect("root is assigned")).collect(),
+        }
+    }
+
+    /// Translates weights of the source skeleton.
+    pub fn weights(&self, source: &[Weights]) -> Vec<Weights> {
+        let merged = source.iter().map(|w| merge(w, |bone| self.targets[bone]));
+        merged.collect()
     }
 }
 
@@ -233,11 +238,12 @@ mod tests {
             assert_eq!(bone.parent.is_none(), index == 0, "{}", bone.name);
             assert!(bone.parent.is_none_or(|parent| parent < index));
         }
-        for w in &rig.weights {
+        let weights = rig.weights(&morpher.skeleton().weights);
+        for w in &weights {
             assert!((w.weights.iter().sum::<f32>() - 1.0).abs() < 1e-5);
         }
         let mut used = vec![false; rig.bones.len()];
-        for w in &rig.weights {
+        for w in &weights {
             for (bone, weight) in w.bones.iter().zip(w.weights) {
                 used[usize::from(*bone)] |= weight > 0.0;
             }

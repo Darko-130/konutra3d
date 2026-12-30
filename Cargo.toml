@@ -4,7 +4,7 @@ members = ["crates/*"]
 default-members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.97.1"
 publish = false
@@ -17,6 +17,7 @@ glb-export = { path = "crates/glb-export" }
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 bevy = { version = "0.20.1", default-features = false }
 glam = "0.33.12"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
 rfd = "0.18.0"
 bevy_egui = { version = "0.43.2", default-features = false }
 
