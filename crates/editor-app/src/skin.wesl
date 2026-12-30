@@ -36,7 +36,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let slope = (textureSample(relief, smooth_sampler, in.uv).rg * 255.0 - 128.0) / 127.0;
     pbr.material.perceptual_roughness =
         mix(pbr.material.perceptual_roughness, shine.g, skin.surface);
-    pbr.N = with_pores(pbr.N, slope * skin.surface, in);
+    // Light from the side would make leather of the pores. In real skin it spreads
+    // and fills them.
+    let calm = mix(0.5, 1.0, smoothstep(0.0, 0.7, dot(pbr.world_normal, skin.key_light)));
+    pbr.N = with_pores(pbr.N, slope * (skin.surface * calm), in);
 
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(pbr);

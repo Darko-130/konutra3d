@@ -6,7 +6,7 @@ use crate::{
     library::Library,
     lighting::StudioLight,
     scene::{Model, Shaper, garment_material},
-    skin::{SkinMaps, SkinMaterial},
+    skin::{GarmentMaterial, SkinMaps, SkinMaterial},
 };
 use bevy::{
     camera::{
@@ -36,7 +36,7 @@ const PLACE: Vec3 = Vec3::new(100.0, 0.0, 0.0);
 pub const SIZE: UVec2 = UVec2::new(256, 384);
 pub const VIEWS: [ViewPreset; 2] = [ViewPreset::Body, ViewPreset::Face];
 /// Counts up when light or skin changes, so that all pictures are taken again.
-const LIGHTING: u32 = 4;
+const LIGHTING: u32 = 5;
 /// Until everything has certainly reached the graphics card.
 const FRAMES_TO_DRAW: u8 = 3;
 /// Decoding many at once would make the window stutter.
@@ -102,7 +102,7 @@ fn work(
     mut meshes: ResMut<Assets<Mesh>>,
     maps: Res<SkinMaps>,
     mut skins: ResMut<Assets<SkinMaterial>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<GarmentMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) -> Result {
     let pictures = pictures.bypass_change_detection();
@@ -248,7 +248,7 @@ fn pose(
     maps: &SkinMaps,
     meshes: &mut Assets<Mesh>,
     skins: &mut Assets<SkinMaterial>,
-    materials: &mut Assets<StandardMaterial>,
+    materials: &mut Assets<GarmentMaterial>,
     images: &mut Assets<Image>,
 ) -> Vec<Entity> {
     let set = || {

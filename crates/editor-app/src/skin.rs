@@ -34,6 +34,18 @@ pub struct Skin {
     gloss: Handle<Image>,
 }
 
+/// Clothes and hair with soft tips.
+pub type GarmentMaterial = ExtendedMaterial<StandardMaterial, Strands>;
+
+#[derive(Asset, AsBindGroup, TypePath, Debug, Clone, Default)]
+pub struct Strands {}
+
+impl MaterialExtension for Strands {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://konutra3d/garment.wesl".into()
+    }
+}
+
 #[derive(ShaderType, Debug, Clone, Copy)]
 struct Settings {
     scatter: f32,
@@ -104,7 +116,9 @@ pub struct SkinPlugin;
 impl Plugin for SkinPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "skin.wesl");
+        embedded_asset!(app, "garment.wesl");
         app.add_plugins(MaterialPlugin::<SkinMaterial>::default())
+            .add_plugins(MaterialPlugin::<GarmentMaterial>::default())
             .add_systems(PreStartup, start)
             .add_systems(Update, finish);
     }

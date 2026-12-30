@@ -184,8 +184,8 @@ fn slope(place: &Place, lips: f32, nails: f32) -> Vec2 {
         gradient += pits(at, 0.0023, 3) * (coarse * patches * plain);
     }
     // Between the pores the skin is not flat either.
-    gradient += wave(at / 0.0014, 4).1 * (0.035 * (1.0 - nails));
-    gradient += wave(at / 0.0042, 5).1 * (0.014 * (1.0 - nails));
+    gradient += wave(at / 0.0014, 4).1 * (0.022 * (1.0 - nails));
+    gradient += wave(at / 0.0042, 5).1 * (0.006 * (1.0 - nails));
     // Lips have folds from top to bottom.
     if lips > 0.0 {
         let folds = Vec3::new(at.x / 0.0014, at.y / 0.008, at.z / 0.008);

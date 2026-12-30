@@ -11,7 +11,7 @@ use bevy::{
     camera::visibility::RenderLayers,
     core_pipeline::tonemapping::{DebandDither, Tonemapping},
     image::ImageSampler,
-    light::CascadeShadowConfigBuilder,
+    light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap},
     prelude::*,
     render::{
         render_resource::{
@@ -114,6 +114,8 @@ impl Plugin for LightingPlugin {
             ..default()
         });
         app.insert_resource(studio)
+            // Coarse on purpose: that makes the edges of shadows soft, and is quick.
+            .insert_resource(DirectionalLightShadowMap { size: 1024 })
             // The room replaces light without a direction.
             .insert_resource(GlobalAmbientLight::NONE)
             .add_systems(Startup, spawn_lamps);

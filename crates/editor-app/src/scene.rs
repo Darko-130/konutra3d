@@ -1,6 +1,6 @@
 //! Figure and floor.
 
-use crate::skin::{SkinMaps, SkinMaterial};
+use crate::skin::{GarmentMaterial, SkinMaps, SkinMaterial};
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::NoFrustumCulling,
@@ -15,7 +15,7 @@ use bevy::{
 use character_core::{
     BaseMesh, Character, Garment, Look, Morpher, Param, Side, Slot, look,
     mesh::bounds,
-    wardrobe::{HAIR_CUTOFF, TINTED, UNTINTED},
+    wardrobe::{TINTED, UNTINTED},
     zones::ZoneMap,
 };
 use std::{collections::HashMap, sync::Arc};
@@ -298,9 +298,9 @@ fn dress(
     worn: Query<(Entity, &Worn)>,
     body: Single<&Mesh3d, With<FigureMesh>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<GarmentMaterial>>,
     mut images: ResMut<Assets<Image>>,
-    mut known: Local<HashMap<Garment, Handle<StandardMaterial>>>,
+    mut known: Local<HashMap<Garment, Handle<GarmentMaterial>>>,
 ) {
     let outfit = shown(&figure, &visible).outfit;
     if worn.iter().count() == outfit.worn().count()
@@ -351,12 +351,12 @@ fn garment_texture(garment: Garment) -> Image {
 }
 
 /// The colour comes from the vertices, see `garment_colors`.
-pub fn garment_material(garment: Garment, texture: Handle<Image>) -> StandardMaterial {
-    StandardMaterial {
+pub fn garment_material(garment: Garment, texture: Handle<Image>) -> GarmentMaterial {
+    let base = StandardMaterial {
         base_color_texture: Some(texture),
         alpha_mode: match garment.slot() {
             Slot::Brows | Slot::Lashes => AlphaMode::Blend,
-            _ if garment.has_transparency() => AlphaMode::Mask(HAIR_CUTOFF),
+            _ if garment.has_transparency() => AlphaMode::AlphaToCoverage,
             _ => AlphaMode::Opaque,
         },
         double_sided: true,
@@ -368,6 +368,10 @@ pub fn garment_material(garment: Garment, texture: Handle<Image>) -> StandardMat
         },
         reflectance: 0.25,
         ..default()
+    };
+    GarmentMaterial {
+        base,
+        extension: default(),
     }
 }
 

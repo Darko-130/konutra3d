@@ -192,7 +192,8 @@ edge of a shadow is soft and reddish, less so on dark skin.
 
 Exports contain the colours of skin, eyes and mouth as one texture of 2048 × 2048
 pixels, the pores as a normal map of 4096 × 4096 and the shine as a roughness map of
-1024 × 1024. The soft edge of shadows exists only in the editor.
+1024 × 1024. The soft edge of shadows and the soft
+tips of the hair exist only in the editor.
 Eyebrows, eyelashes and teeth are separate objects.
 
 **20 of the eyes are licensed under CC BY.** Whoever publishes a figure with them has

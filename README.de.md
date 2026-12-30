@@ -197,7 +197,8 @@ Rest. Im Editor ist der Rand von Schatten weich und rötlich, auf dunkler Haut w
 
 Exporte enthalten die Farben von Haut, Augen und Mund als eine Textur mit 2048 × 2048
 Pixeln, die Poren als Normal-Map mit 4096 × 4096 und den Glanz als Roughness-Map mit
-1024 × 1024. Den weichen Schattenrand gibt es nur im Editor.
+1024 × 1024. Den weichen Schattenrand und die
+weichen Haarspitzen gibt es nur im Editor.
 Augenbrauen, Wimpern und Zähne sind eigene Objekte.
 
 **20 der Augen stehen unter CC BY.** Wer eine Figur damit veröffentlicht, muss ihren
