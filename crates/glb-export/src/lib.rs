@@ -27,8 +27,7 @@ const ARRAY_BUFFER: u32 = 34962;
 const ELEMENT_ARRAY_BUFFER: u32 = 34963;
 
 /// Line that users are asked to put into their credits.
-const CREDIT: &str =
-    "Character created with Konutra3D (https://github.com/Darko-130/konutra3d)";
+const CREDIT: &str = "Character created with Konutra3D (https://github.com/Darko-130/konutra3d)";
 
 /// All bones, including those for facial expressions and single toes.
 pub fn to_glb(morpher: &Morpher, character: &Character, name: &str) -> Vec<u8> {
