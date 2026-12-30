@@ -59,6 +59,19 @@ impl ViewPreset {
         language.pick(english, german)
     }
 
+    /// Name for AI agents.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Body => "Body",
+            Self::Face => "Face",
+            Self::Torso => "Torso",
+            Self::Legs => "Legs",
+            Self::Side => "Side",
+            Self::Back => "Back",
+            Self::Profile => "Profile",
+        }
+    }
+
     /// View of a figure of the given height.
     fn view(self, height: f32) -> View {
         // Centre and height of the frame as a fraction of the body height.
@@ -155,6 +168,11 @@ impl OrbitCamera {
         self.goal.target.y *= ratio;
         self.goal.zoom_by(ratio);
         self.figure_height = height;
+    }
+
+    /// Skips the smooth way to the goal.
+    pub fn jump(&mut self) {
+        self.current = self.goal;
     }
 
     pub fn show(&mut self, preset: ViewPreset) {

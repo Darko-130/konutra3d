@@ -3,7 +3,7 @@
 *[English](README.md)*
 
 Desktop-App für Linux (Wayland und X11), mit der sich menschliche 3D-Charaktere
-formen lassen. Stand: **Meilenstein 9** –
+formen lassen. Stand: **Meilenstein 10** –
 Regler für Körper und Gesicht, direktes Formen mit der Maus, Haut und Augen, Haare und Kleidung, Vorlagen,
 Zufallsfiguren, Bewegungen, Undo, Speichern, Laden und GLB-Export mit Skelett.
 Die Oberfläche gibt es auf Englisch und Deutsch.
@@ -98,6 +98,7 @@ Alle Tastenkürzel auf einen Blick: [SHORTCUTS.de.md](SHORTCUTS.de.md)
 | `Strg+E` | Als GLB exportieren |
 | `Strg+G` | Für Godot exportieren |
 | „Bereich zurücksetzen“ | Alle Regler eines Bereichs zurücksetzen |
+| „KI-Agenten“ ganz unten | KI-Agenten den Editor benutzen lassen |
 | „English“ / „Deutsch“ ganz unten | Sprache wechseln |
 
 Bei „Neu“, „Öffnen“ und beim Schließen fragt der Editor nach, wenn Änderungen noch
@@ -105,6 +106,46 @@ nicht gespeichert sind. Vorlagen und Zufall lassen sich rückgängig machen.
 
 Die App startet auf Englisch und merkt sich die gewählte Sprache in
 `~/.config/konutra3d/language` (oder unter `$XDG_CONFIG_HOME`).
+
+## KI-Agenten
+
+KI-Agenten wie Claude Code können den offenen Editor über das
+[Model Context Protocol](https://modelcontextprotocol.io) (MCP) bedienen. Du
+beschreibst eine Figur, der Agent stellt die Regler ein, sieht sich Bilder vom
+Ergebnis an und verbessert es. Du siehst jeden Schritt im Fenster und kannst ihn
+rückgängig machen.
+
+**Bei offenem Editor:** unten auf „KI-Agenten“ klicken und „KI-Agenten erlauben“
+ankreuzen. Dann den Agenten einmal verbinden:
+
+```sh
+claude mcp add --transport http konutra3d http://127.0.0.1:47163/mcp
+```
+
+**Für Apps, die ihre Werkzeuge selbst starten,** gibt es „Konfiguration für andere
+Apps kopieren“. Sie sieht so aus, mit dem Pfad zu deinem AppImage:
+
+```json
+{ "mcpServers": { "konutra3d": { "command": "/pfad/zu/Konutra3D.AppImage", "args": ["--mcp"] } } }
+```
+
+Das Fenster öffnet sich dann von selbst, sobald der Agent zum ersten Mal ein Werkzeug
+benutzt. Die Verbindung ist dabei schon eingeschaltet.
+
+| Werkzeug | Zweck |
+|---|---|
+| `get_figure`, `list_options` | Figur und alle Einstellmöglichkeiten lesen |
+| `change_figure`, `apply_preset`, `randomize`, `reset_figure` | Form, Look und Kleidung |
+| `undo`, `redo` | Schritte zurücknehmen und wiederholen |
+| `set_view`, `take_picture` | Kamera, Bewegungen und Bilder für den Agenten |
+| `open_figure`, `save_figure`, `export_glb` | Dateien |
+
+Die Verbindung ist aus, bis du sie erlaubst, und endet mit dem Fenster. Sie ist nur
+von diesem Computer aus erreichbar und nicht für Webseiten, hat aber kein Passwort:
+Solange sie an ist, kann jedes Programm auf diesem Computer sie benutzen. Agenten
+schreiben nur `.json`- und `.glb`-Dateien, für Godot auch die Importeinstellungen.
+Dateien ersetzen oder ungespeicherte Änderungen verwerfen können sie nur mit einer
+zusätzlichen Bestätigung im Aufruf; sie sind angewiesen, dich vorher zu fragen.
 
 ## Haut und Augen
 
@@ -157,6 +198,7 @@ rutschen die Füße nicht. In Godot laufen alle außer `Jump` als Schleife.
 |---|---|
 | `character-core` | Reglerwerte, Vorlagen, Zufall, Morphing, Skelett, Bewegungen, Zonen, Undo, Dateiformat und Sprachen, ohne Bevy |
 | `glb-export` | schreibt eine Figur als GLB |
+| `mcp-server` | Model Context Protocol für KI-Agenten, ohne Bezug zu Figuren |
 | `editor-app` | Rendering, Kamera und Oberfläche |
 | `asset-baker` | wandelt MakeHuman-Daten in `assets/*.bin` um |
 

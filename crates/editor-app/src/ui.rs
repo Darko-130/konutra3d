@@ -1,6 +1,7 @@
 //! User interface (egui).
 
 use crate::{
+    agents::{self, Agents},
     camera::{OrbitCamera, ViewPreset},
     document::{Action, Document, Leave},
     language::UiLanguage,
@@ -31,8 +32,8 @@ const PANEL_WIDTH: f32 = 340.0;
 const NAME_WIDTH: f32 = 100.0;
 
 /// Which group of sliders the panel shows.
-#[derive(Clone, Copy, Default, PartialEq)]
-enum Tab {
+#[derive(Resource, Clone, Copy, Default, PartialEq)]
+pub enum Tab {
     #[default]
     Body,
     Face,
@@ -46,6 +47,7 @@ pub struct UiPlugin;
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(FrameTimeDiagnosticsPlugin::default())
+            .init_resource::<Tab>()
             .add_systems(Startup, spawn_ui_camera)
             .add_systems(
                 EguiPrimaryContextPass,
@@ -86,7 +88,8 @@ fn side_panel(
     mut playback: ResMut<Playback>,
     mut language: ResMut<UiLanguage>,
     mut visible: ResMut<Visible>,
-    mut tab: Local<Tab>,
+    mut tab: ResMut<Tab>,
+    mut agents: ResMut<Agents>,
     camera: Single<(&mut Camera, &mut OrbitCamera)>,
 ) -> Result {
     let (mut camera, mut orbit) = camera.into_inner();
@@ -140,6 +143,7 @@ fn side_panel(
                     {
                         ui.weak(format!("{fps:.0} FPS"));
                     }
+                    agent_menu(ui, lang, &mut agents);
                 });
             });
             ui.add_space(8.0);
@@ -367,6 +371,63 @@ fn templates(ui: &mut egui::Ui, lang: Language, figure: &mut ResMut<Figure>) {
 fn menu(ui: &mut egui::Ui, name: &str, content: impl FnOnce(&mut egui::Ui)) {
     let button = egui::Button::new(name).min_size(egui::vec2(ui.available_width(), 26.0));
     MenuButton::from_button(button).ui(ui, content);
+}
+
+/// Lets AI agents in and shows how they connect.
+fn agent_menu(ui: &mut egui::Ui, lang: Language, agents: &mut ResMut<Agents>) {
+    let name = lang.pick("AI agents", "KI-Agenten");
+    let mut text = egui::RichText::new(format!("{name} ⏶"));
+    if agents.is_on() {
+        text = text.color(egui::Color32::LIGHT_GREEN);
+    }
+    // Stay open while something is switched or copied.
+    let config = egui::containers::menu::MenuConfig::new()
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    MenuButton::new(text).config(config).ui(ui, |ui| {
+        ui.set_width(300.0);
+        let mut on = agents.is_on();
+        let label = lang.pick("Allow AI agents", "KI-Agenten erlauben");
+        if ui.checkbox(&mut on, label).changed() {
+            agents.switch(on);
+        }
+        ui.weak(lang.pick(
+            "Programs on this computer can then change the figure, take pictures of \
+             it and open, save and export files. Ends when the window closes.",
+            "Programme auf diesem Computer können dann die Figur ändern, Bilder von \
+             ihr machen und Dateien öffnen, speichern und exportieren. Endet mit dem \
+             Schließen des Fensters.",
+        ));
+        if let Some(error) = &agents.error {
+            let failed = lang.pick("Not possible", "Nicht möglich");
+            ui.colored_label(ui.visuals().error_fg_color, format!("{failed}: {error}"));
+        }
+        ui.separator();
+        ui.label(agents::address());
+        for (name, text) in [
+            (
+                lang.pick("Copy address", "Adresse kopieren"),
+                agents::address(),
+            ),
+            (
+                lang.pick(
+                    "Copy command for Claude Code",
+                    "Befehl für Claude Code kopieren",
+                ),
+                agents::claude_command(),
+            ),
+            (
+                lang.pick(
+                    "Copy configuration for other apps",
+                    "Konfiguration für andere Apps kopieren",
+                ),
+                agents::configuration(),
+            ),
+        ] {
+            if ui.button(name).clicked() {
+                ui.copy_text(text);
+            }
+        }
+    });
 }
 
 fn seed() -> u64 {

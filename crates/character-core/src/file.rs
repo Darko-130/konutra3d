@@ -7,7 +7,7 @@
 use crate::{
     Garment, Language, Slot,
     character::{Character, Param, Side},
-    look::Eyes,
+    look::{Eyes, Look},
 };
 use serde_json::{Map, Value, json};
 use std::fmt;
@@ -24,6 +24,7 @@ pub enum FileError {
     UnknownParam(String),
     InvalidValue(String),
     UnknownGarment(String),
+    UnknownEntry(String),
 }
 
 impl FileError {
@@ -36,6 +37,7 @@ impl FileError {
                 Self::UnknownParam(name) => format!("unknown slider “{name}”"),
                 Self::InvalidValue(name) => format!("invalid value for “{name}”"),
                 Self::UnknownGarment(name) => format!("unknown garment “{name}”"),
+                Self::UnknownEntry(name) => format!("unknown entry “{name}”"),
             },
             Language::German => match self {
                 Self::NotJson(e) => format!("kein gültiges JSON ({e})"),
@@ -44,6 +46,7 @@ impl FileError {
                 Self::UnknownParam(name) => format!("unbekannter Regler „{name}“"),
                 Self::InvalidValue(name) => format!("ungültiger Wert bei „{name}“"),
                 Self::UnknownGarment(name) => format!("unbekanntes Kleidungsstück „{name}“"),
+                Self::UnknownEntry(name) => format!("unbekannter Eintrag „{name}“"),
             },
         }
     }
@@ -171,6 +174,64 @@ pub fn from_json(text: &str) -> Result<Character, FileError> {
     Ok(character)
 }
 
+/// Applies changes in the shape of a file with `values`, `outfit` and `look`.
+///
+/// Everything that is not mentioned stays. Short forms are fine: one number for
+/// both sides, and just the name of a garment. A new skin colour brings matching
+/// lips unless they are given as well.
+pub fn update(character: &Character, changes: &Map<String, Value>) -> Result<Character, FileError> {
+    let unknown = |name: &str| FileError::UnknownEntry(name.to_owned());
+    let invalid = |name: &str| FileError::InvalidValue(name.to_owned());
+    let mut file: Value =
+        serde_json::from_str(&to_json(character)).expect("own files are valid JSON");
+    for (section, changes) in changes {
+        if !["values", "outfit", "look"].contains(&section.as_str()) {
+            return Err(unknown(section));
+        }
+        let entries = file[section].as_object_mut().expect("part of every file");
+        for (name, change) in changes.as_object().ok_or_else(|| invalid(section))? {
+            let entry = entries
+                .get_mut(name)
+                .ok_or_else(|| match section.as_str() {
+                    "values" => FileError::UnknownParam(name.clone()),
+                    _ => unknown(name),
+                })?;
+            match (entry.as_object_mut(), change) {
+                (None, _) => *entry = change.clone(),
+                (Some(parts), Value::Object(changes)) => {
+                    for (part, change) in changes {
+                        *parts.get_mut(part).ok_or_else(|| unknown(part))? = change.clone();
+                    }
+                }
+                (Some(parts), _) if section == "outfit" => {
+                    parts.insert("garment".into(), change.clone());
+                }
+                (Some(parts), _) => parts.values_mut().for_each(|part| *part = change.clone()),
+            }
+        }
+    }
+    // The reader of files skips anything that is not text.
+    let texts = |entry: &Value| entry.is_string();
+    for (name, entry) in file["look"].as_object().expect("part of every file") {
+        if !texts(entry) {
+            return Err(invalid(name));
+        }
+    }
+    for (name, entry) in file["outfit"].as_object().expect("part of every file") {
+        let garment = &entry["garment"];
+        if !(garment.is_null() || texts(garment)) || !texts(&entry["color"]) {
+            return Err(invalid(name));
+        }
+    }
+    let mut changed = from_json(&file.to_string())?;
+    let look = changes.get("look");
+    let mentioned = |name| look.is_some_and(|look| look.get(name).is_some());
+    if mentioned("skin") && !mentioned("lips") {
+        changed.look.lips = Look::with_skin(changed.look.skin).lips;
+    }
+    Ok(changed)
+}
+
 fn hex([r, g, b]: [u8; 3]) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
@@ -223,6 +284,49 @@ mod tests {
         assert_eq!(c.get(Param::Weight, Side::Left), 0.5);
         assert_eq!(c.get(Param::Age, Side::Left), -1.0);
         assert_eq!((c.outfit, c.look), Default::default());
+    }
+
+    #[test]
+    fn updates_change_only_what_they_mention() {
+        let before = odd_character();
+        let apply = |text: &str| {
+            let changes: Value = serde_json::from_str(text).unwrap();
+            update(&before, changes.as_object().unwrap())
+        };
+        assert_eq!(apply("{}").unwrap(), before);
+        let after = apply(
+            r##"{"values":{"Weight":0.5,"EarSize":0.25,"EyeSize":{"left":1}},
+                "outfit":{"Hair":"Bob","Top":{"color":"#010203"},"Shoes":null},
+                "look":{"skin":"#806040"}}"##,
+        )
+        .unwrap();
+        let mut expected = before.clone();
+        expected.set(Param::Weight, 0.5);
+        expected.set(Param::EarSize, 0.25);
+        expected.set_side(Param::EyeSize, Side::Left, 1.0);
+        expected.outfit.wear(Garment::Bob);
+        expected.outfit.set_color(Slot::Top, [1, 2, 3]);
+        expected.outfit.take_off(Slot::Shoes);
+        let Look { skin, lips, .. } = Look::with_skin([128, 96, 64]);
+        (expected.look.skin, expected.look.lips) = (skin, lips);
+        assert_eq!(after, expected);
+
+        for (bad, name) in [
+            (r#"{"value":{}}"#, "value"),
+            (r#"{"outfit":{"Hat":"Cap"}}"#, "Hat"),
+            (r#"{"outfit":{"Hair":{"colour":"x"}}}"#, "colour"),
+            (r#"{"values":{"EarSize":{"up":1}}}"#, "up"),
+        ] {
+            assert_eq!(apply(bad), Err(FileError::UnknownEntry(name.into())));
+        }
+        for (bad, name) in [
+            (r#"{"values":3}"#, "values"),
+            (r#"{"values":{"Age":-2}}"#, "Age"),
+            (r#"{"look":{"skin":7}}"#, "skin"),
+            (r#"{"outfit":{"Hair":7}}"#, "Hair"),
+        ] {
+            assert_eq!(apply(bad), Err(FileError::InvalidValue(name.into())));
+        }
     }
 
     #[test]

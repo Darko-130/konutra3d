@@ -26,6 +26,8 @@ pub struct Sculpt {
     active: Option<Grab>,
     /// Sliders for horizontal and vertical dragging in the current view.
     pub params: Option<[Param; 2]>,
+    /// While a picture is taken, nothing is highlighted.
+    pub hidden: bool,
 }
 
 impl Sculpt {
@@ -73,8 +75,8 @@ fn find_grab(
     let camera_moves = buttons.any_pressed([MouseButton::Right, MouseButton::Middle])
         || (buttons.pressed(MouseButton::Left) && !buttons.just_pressed(MouseButton::Left));
     // While moving, the body is not where `Shape` knows it to be.
-    let free =
-        !playback.active && !shift && !camera_moves && pointer_in_view(&window, camera, &egui);
+    let free = !(playback.active || sculpt.hidden || shift || camera_moves)
+        && pointer_in_view(&window, camera, &egui);
 
     sculpt.hover = window
         .cursor_position()

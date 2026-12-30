@@ -4,7 +4,7 @@ members = ["crates/*"]
 default-members = ["crates/*"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.97.1"
 publish = false
@@ -13,12 +13,15 @@ license = "GPL-3.0-or-later"
 [workspace.dependencies]
 character-core = { path = "crates/character-core" }
 glb-export = { path = "crates/glb-export" }
+mcp-server = { path = "crates/mcp-server" }
 # float_roundtrip: read numbers back exactly.
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 bevy = { version = "0.20.1", default-features = false }
 glam = "0.33.12"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 rfd = "0.18.0"
+base64 = "0.23.1"
+tiny_http = { version = "0.12.0", default-features = false }
 bevy_egui = { version = "0.43.2", default-features = false }
 
 [profile.release]

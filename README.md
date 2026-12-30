@@ -7,7 +7,7 @@ offers sliders for body and face, direct shaping with the mouse, skin and eyes, 
 clothes, presets, random figures, motions, undo, saving and loading, and GLB export with a skeleton. The
 user interface is available in English and German.
 
-Status: **milestone 9**.
+Status: **milestone 10**.
 
 ![Face tab with sliders and a close-up of the head](docs/face.png)
 
@@ -98,6 +98,7 @@ All shortcuts at a glance: [SHORTCUTS.md](SHORTCUTS.md)
 | `Ctrl+E` | Export as GLB |
 | `Ctrl+G` | Export for Godot |
 | “Reset section” | Reset all sliders of a section |
+| “AI agents” at the bottom | Let AI agents use the editor |
 | “English” / “Deutsch” at the bottom | Switch the language |
 
 “New”, “Open” and closing the window ask first if there are unsaved changes.
@@ -105,6 +106,45 @@ Presets and random figures can be undone.
 
 The app starts in English and remembers the chosen language in
 `~/.config/konutra3d/language` (or below `$XDG_CONFIG_HOME`).
+
+## AI agents
+
+AI agents such as Claude Code can use the open editor through the
+[Model Context Protocol](https://modelcontextprotocol.io) (MCP). You describe a
+figure, the agent moves the sliders, looks at pictures of the result and corrects it.
+You see every step in the window and can undo it.
+
+**With the editor open:** click “AI agents” at the bottom and tick “Allow AI agents”.
+Then connect the agent once:
+
+```sh
+claude mcp add --transport http konutra3d http://127.0.0.1:47163/mcp
+```
+
+**For apps that start their tools themselves,** use “Copy configuration for other
+apps”. It looks like this, with the path to your AppImage:
+
+```json
+{ "mcpServers": { "konutra3d": { "command": "/path/to/Konutra3D.AppImage", "args": ["--mcp"] } } }
+```
+
+The window then opens by itself the first time the agent uses a tool, with the
+connection switched on.
+
+| Tool | Purpose |
+|---|---|
+| `get_figure`, `list_options` | Read the figure and everything that can be set |
+| `change_figure`, `apply_preset`, `randomize`, `reset_figure` | Shape, look and clothes |
+| `undo`, `redo` | Take back and repeat steps |
+| `set_view`, `take_picture` | Camera, motions, and pictures for the agent |
+| `open_figure`, `save_figure`, `export_glb` | Files |
+
+The connection is off until you allow it and ends with the window. It can only be
+reached from this computer and not by web pages, but there is no password: while it is
+on, every program on this computer can use it. Agents only write `.json` and `.glb`
+files, for Godot also the import settings. They replace files or give up unsaved
+changes only with an extra confirmation in the call, which they are told to ask you
+for first.
 
 ## Skin and eyes
 
@@ -156,6 +196,7 @@ slide. In Godot all of them loop except `Jump`.
 |---|---|
 | `character-core` | Slider values, presets, random figures, morphing, skin and eyes, clothes, skeleton, motions, zones, undo, file format and languages, without Bevy |
 | `glb-export` | Writes a figure as GLB |
+| `mcp-server` | Model Context Protocol for AI agents, knows nothing about figures |
 | `editor-app` | Rendering, camera and user interface |
 | `asset-baker` | Converts MakeHuman data into `assets/*.bin` |
 

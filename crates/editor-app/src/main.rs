@@ -1,5 +1,9 @@
 //! Konutra3D: window and assembly of the modules.
+//!
+//! `--mcp` connects an AI agent through standard input and output instead,
+//! `--allow-agents` opens the window with the connection for agents switched on.
 
+mod agents;
 mod camera;
 mod document;
 mod language;
@@ -8,22 +12,34 @@ mod scene;
 mod sculpt;
 mod ui;
 
-use bevy::prelude::*;
+use bevy::{prelude::*, render::RenderPlugin};
 use bevy_egui::{EguiGlobalSettings, EguiPlugin};
 
 fn main() -> AppExit {
+    let mode = std::env::args().nth(1);
+    if mode.as_deref() == Some("--mcp") {
+        return agents::bridge();
+    }
     App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "Konutra3D".into(),
-                name: Some("konutra3d".into()),
-                resolution: (1280, 800).into(),
-                ..default()
-            }),
-            // `document` asks about unsaved changes first.
-            close_when_requested: false,
-            ..default()
-        }))
+        .add_plugins(
+            DefaultPlugins
+                .set(RenderPlugin {
+                    // Never show or photograph a figure with parts still missing.
+                    synchronous_pipeline_compilation: true,
+                    ..default()
+                })
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "Konutra3D".into(),
+                        name: Some("konutra3d".into()),
+                        resolution: (1280, 800).into(),
+                        ..default()
+                    }),
+                    // `document` asks about unsaved changes first.
+                    close_when_requested: false,
+                    ..default()
+                }),
+        )
         .add_plugins(EguiPlugin::default())
         .insert_resource(EguiGlobalSettings {
             // The user interface gets its own camera, see `ui`.
@@ -38,6 +54,9 @@ fn main() -> AppExit {
             document::DocumentPlugin,
             language::LanguagePlugin,
             ui::UiPlugin,
+            agents::AgentPlugin {
+                on: mode.as_deref() == Some(agents::ALLOW),
+            },
         ))
         .run()
 }

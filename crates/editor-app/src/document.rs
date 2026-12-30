@@ -70,11 +70,23 @@ pub enum Message {
     Saved(String),
     SaveFailed(String),
     Exported(String),
-    ExportedForGodot { file: String, new_settings: bool },
+    ExportedForGodot {
+        file: String,
+        new_settings: bool,
+    },
     ExportFailed(String),
+    /// An AI agent used the tool of this name.
+    Agent(String),
 }
 
 impl Message {
+    fn is_error(&self) -> bool {
+        matches!(
+            self,
+            Self::LoadFailed(_) | Self::SaveFailed(_) | Self::ExportFailed(_)
+        )
+    }
+
     pub fn text(&self, language: Language) -> String {
         let with =
             |english, german, detail: &str| format!("{}: {detail}", language.pick(english, german));
@@ -107,6 +119,7 @@ impl Message {
                 text + credit
             }
             Self::ExportFailed(error) => with("Export failed", "Export fehlgeschlagen", error),
+            Self::Agent(tool) => with("AI agent", "KI-Agent", tool),
         }
     }
 }
@@ -262,17 +275,11 @@ fn finish_dialog(
     };
     document.dialog = None;
     match picked {
-        Some(Picked::Open(path)) => match load(&path) {
-            Ok(character) => {
-                document.message = Some(Message::Loaded(name_of(&path)));
-                document.saved = character.clone();
-                document.path = Some(path);
+        Some(Picked::Open(path)) => {
+            if let Some(character) = document.open(path) {
                 figure.0 = character;
             }
-            Err(error) => {
-                document.message = Some(Message::LoadFailed(error));
-            }
-        },
+        }
         Some(Picked::Save(path)) => document.save(&with_extension(path, "json"), &figure.0),
         Some(Picked::Export(path)) => {
             document.export(&with_extension(path, "glb"), &figure.0, &shaper.0);
@@ -286,7 +293,7 @@ fn finish_dialog(
 }
 
 impl Document {
-    fn is_unsaved(&self, character: &Character) -> bool {
+    pub fn is_unsaved(&self, character: &Character) -> bool {
         *character != self.saved
     }
 
@@ -381,7 +388,7 @@ impl Document {
         }));
     }
 
-    fn export(&mut self, path: &Path, character: &Character, morpher: &Morpher) {
+    pub fn export(&mut self, path: &Path, character: &Character, morpher: &Morpher) {
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
         let glb = glb_export::to_glb(morpher, character, &name);
         self.message = Some(match store(path, &glb) {
@@ -390,7 +397,7 @@ impl Document {
         });
     }
 
-    fn export_godot(&mut self, path: &Path, character: &Character, morpher: &Morpher) {
+    pub fn export_godot(&mut self, path: &Path, character: &Character, morpher: &Morpher) {
         self.message = Some(match store_for_godot(path, character, morpher) {
             Ok(new_settings) => Message::ExportedForGodot {
                 file: name_of(path),
@@ -400,7 +407,37 @@ impl Document {
         });
     }
 
-    fn save(&mut self, path: &Path, character: &Character) {
+    pub fn open(&mut self, path: PathBuf) -> Option<Character> {
+        match load(&path) {
+            Ok(character) => {
+                self.message = Some(Message::Loaded(name_of(&path)));
+                self.saved = character.clone();
+                self.path = Some(path);
+                Some(character)
+            }
+            Err(error) => {
+                self.message = Some(Message::LoadFailed(error));
+                None
+            }
+        }
+    }
+
+    /// Outcome of the last action in English.
+    pub fn outcome(&self) -> Result<String, String> {
+        let message = self.message.as_ref();
+        let text = message.map_or_else(String::new, |m| m.text(Language::English));
+        if message.is_some_and(Message::is_error) {
+            Err(text)
+        } else {
+            Ok(text)
+        }
+    }
+
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
+    pub fn save(&mut self, path: &Path, character: &Character) {
         match store(path, file::to_json(character).as_bytes()) {
             Ok(()) => {
                 self.message = Some(Message::Saved(name_of(path)));
