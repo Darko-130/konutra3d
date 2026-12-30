@@ -6,7 +6,7 @@ use crate::{
     mesh::BaseMesh,
     outfit::Slot,
     skeleton::Skeleton,
-    wardrobe::Wardrobe,
+    wardrobe::{Dome, Wardrobe},
 };
 
 /// Offsets of individual positions, stored as 16-bit numbers. Offset in metres
@@ -367,6 +367,8 @@ pub struct Figure {
     pub normals: Vec<[f32; 3]>,
     /// How far the soles of the shoes raise the figure.
     pub lift: f32,
+    /// The room below the hat if there is hair.
+    pub(crate) hat: Option<Dome>,
 }
 
 /// Effect of a slider on a position of the figure.
@@ -559,6 +561,7 @@ impl Morpher {
             joints,
             normals,
             lift: 0.0,
+            hat: None,
         };
         let below = [Slot::Shoes, Slot::Socks].map(|slot| character.outfit.get(slot));
         if let Some(shoes) = below[0].or(below[1]) {
@@ -572,8 +575,16 @@ impl Morpher {
             }
             figure.lift = lift;
         }
-        self.wardrobe
-            .tuck(&character.outfit, &mut figure.positions, &figure.normals);
+        let outfit = &character.outfit;
+        if let (Some(hat), Some(_)) = (outfit.get(Slot::Hat), outfit.get(Slot::Hair)) {
+            figure.hat = Some(self.wardrobe.dome(hat, &figure));
+        }
+        self.wardrobe.tuck(
+            outfit,
+            &mut figure.positions,
+            &figure.normals,
+            figure.hat.as_ref(),
+        );
         figure
     }
 }

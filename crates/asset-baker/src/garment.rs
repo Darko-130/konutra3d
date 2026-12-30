@@ -17,12 +17,18 @@ use std::collections::HashMap;
 /// Distance of plain socks to the skin.
 const SNUG: f32 = 0.004;
 /// How far the influences on a skirt are averaged, in metres.
-const SOFTENING: f32 = 0.07;
+const SOFTENING: f32 = 0.12;
 /// Dresses are softened from here down, relative to the height of the figure.
-const HIPS: f32 = 0.56;
-const BELOW_HIPS: f32 = 0.5;
+const HIPS: f32 = 0.68;
+const BELOW_HIPS: f32 = 0.58;
 /// Of the figure in `base.obj`, in metres.
 const HEIGHT: f32 = 1.6;
+
+/// Long gowns are shortened by this much below this height.
+const HEM: f32 = 0.09;
+const HEM_FROM: f32 = 0.5;
+/// Where glasses begin to bend inwards.
+const BEHIND_EARS: f32 = 0.045;
 
 /// Positions in `base.obj` that garments hang on but the figure does not show.
 pub struct Helpers(Vec<usize>);
@@ -164,6 +170,11 @@ pub fn parse(
                 }
             }
         }
+        for (fit, p) in fits.iter_mut().zip(&positions) {
+            let [x, y] = shift(*garment, *p);
+            fit.offset[0] += x / lengths[0];
+            fit.offset[1] += y / lengths[1];
+        }
         garments.push(GarmentMesh {
             name: name.to_owned(),
             mesh,
@@ -185,6 +196,19 @@ pub fn parse(
     Ok((wardrobe, Helpers(helpers)))
 }
 
+/// Corrects the form of some garments, sideways and upwards in metres.
+fn shift(garment: Garment, [x, y, z]: [f32; 3]) -> [f32; 2] {
+    let below = (1.0 - y / HEM_FROM).clamp(0.0, 1.0);
+    match garment {
+        // Feet need room to walk, only the train lies on the floor.
+        Garment::EveningGown => [0.0, HEM * below * ((z + 0.1) / 0.12).clamp(0.0, 1.0)],
+        Garment::Kimono => [0.0, HEM * below],
+        // The ends of the temples stay below the hair.
+        Garment::ThickRim => [-x.signum() * 0.4 * (BEHIND_EARS - z).max(0.0), 0.0],
+        _ => [0.0; 2],
+    }
+}
+
 /// Averages the influences of neighbouring positions several times, for a dress
 /// only below the hips.
 fn soften(influences: &mut [Influences], mesh: &BaseMesh, positions: &[[f32; 3]], dress: bool) {
@@ -201,7 +225,7 @@ fn soften(influences: &mut [Influences], mesh: &BaseMesh, positions: &[[f32; 3]]
     }
     // Each round reaches one edge further, but only with half of the weight.
     let edge = lengths / (3 * mesh.triangles.len()) as f32;
-    let rounds = (SOFTENING / edge).powi(2).ceil().min(200.0) as usize;
+    let rounds = (SOFTENING / edge).powi(2).ceil().min(500.0) as usize;
     let original = dress.then(|| influences.to_vec());
     for _ in 0..rounds {
         let before = influences.to_vec();

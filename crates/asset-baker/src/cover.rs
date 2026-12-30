@@ -26,6 +26,17 @@ const FEET: f32 = 0.12;
 const CROTCH: f32 = 0.52;
 const LEGS: f32 = 0.25;
 
+/// Skin of the head is below hair if this much of it lies in front.
+const HAIR_REACH: f32 = 0.09;
+/// Uncovered spots of the head with fewer positions count as covered.
+const EAR: usize = 100;
+/// Skin this close to the visible part keeps its form.
+const HAIRLINE: f32 = 0.006;
+/// Directions from the middle of the head that point this much forward.
+const FACE: f32 = 0.75;
+/// The head begins here, relative to the height of the figure.
+const HEAD: f32 = 0.86;
+
 /// Sets `tucks` and replaces the preliminary `hides`. The garment has to be fitted to the base figure.
 /// With a hair texture, only its opaque areas cover something.
 pub fn cover(
@@ -79,7 +90,7 @@ pub fn cover(
     // These have openings on purpose.
     let openings = matches!(id, Garment::TankTop | Garment::PartyDress);
     if hair.is_none() && !openings {
-        fill_islands(base, &skin, &mut gaps);
+        fill_islands(base, &skin, &mut gaps, ISLAND);
     }
     let from_border = distances(base, &gaps);
     let (clearance, slope) = match hair {
@@ -109,6 +120,53 @@ pub fn cover(
             garment.tucks.push((i as u16, amount));
         }
     }
+    if hair.is_some() {
+        // Ears that hair has passed through count as well.
+        let tucked = garment.tucks.iter().map(|&(i, _)| usize::from(i));
+        garment.hides = below_hair(base, &skin, &surface, tucked);
+    }
+}
+
+/// Skin of the head that lies below hair as seen from outside, ears included.
+fn below_hair(
+    base: &BaseMesh,
+    skin: &[bool],
+    surface: &Surface,
+    tucked: impl Iterator<Item = usize>,
+) -> Vec<u16> {
+    let height = bounds(&base.positions).1[1];
+    let head = |i: usize| skin[i] && base.positions[i][1] > HEAD * height;
+    let points: Vec<_> = (0..skin.len()).filter(|&i| head(i)).collect();
+    let (low, high) = bounds(
+        &points
+            .iter()
+            .map(|&i| base.positions[i])
+            .collect::<Vec<_>>(),
+    );
+    let centre: [f32; 3] = std::array::from_fn(|axis| (low[axis] + high[axis]) / 2.0);
+    let covered = points.into_iter().filter(|&i| {
+        let way = subtract(base.positions[i], centre);
+        let length = dot(way, way).sqrt();
+        // Roots of hair may lie a little deeper than the skin.
+        let from = std::array::from_fn(|axis| centre[axis] + way[axis] * (1.0 - 0.008 / length));
+        surface
+            .hit(from, way.map(|x| x / length), HAIR_REACH)
+            .is_some()
+    });
+    let mut gaps = vec![None; skin.len()];
+    for i in covered.chain(tucked.filter(|&i| head(i))) {
+        gaps[i] = Some(0.0);
+    }
+    // Parts of an ear seen between two strands.
+    fill_islands(base, skin, &mut gaps, EAR);
+    let from_border = distances(base, &gaps);
+    let below = (0..gaps.len()).filter(|&i| {
+        // Brows would not follow the face below bangs.
+        let way = subtract(base.positions[i], centre);
+        let face = way[2] > FACE * dot(way, way).sqrt();
+        gaps[i].is_some() && from_border[i] > HAIRLINE && !face
+    });
+    below.map(|i| i as u16).collect()
 }
 
 /// Where the hem of a skirt is highest, seen from all sides.
@@ -136,7 +194,7 @@ fn body(base: &BaseMesh) -> impl Iterator<Item = [usize; 3]> {
 }
 
 /// Small spots without a garment in front, such as an armpit, are covered too.
-fn fill_islands(base: &BaseMesh, skin: &[bool], gaps: &mut [Option<f32>]) {
+fn fill_islands(base: &BaseMesh, skin: &[bool], gaps: &mut [Option<f32>], size: usize) {
     // Each uncovered position gets the smallest number of its island.
     let mut island: Vec<usize> = (0..gaps.len()).collect();
     loop {
@@ -161,7 +219,7 @@ fn fill_islands(base: &BaseMesh, skin: &[bool], gaps: &mut [Option<f32>]) {
     }
     for ((gap, &number), &skin) in gaps.iter_mut().zip(&island).zip(skin) {
         // Eyes and mouth are not skin.
-        if skin && gap.is_none() && sizes[number] < ISLAND {
+        if skin && gap.is_none() && sizes[number] < size {
             *gap = Some(REACH);
         }
     }

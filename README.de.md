@@ -196,9 +196,9 @@ Zeilen im Feld `copyright`.
 
 Die Kleidung folgt jeder Körperform und Bewegung. Verdeckte Haut wird
 weggelassen, und die Kleidung weicht aus, wo der Körper sonst durchstechen würde.
-Es ist kein simulierter Stoff: Bei weiten Bewegungen, etwa beim Rennen im Rock,
-kann am Saum noch ein Bein durchscheinen, Hände können weite Kleider berühren, und
-Schuhspitzen können durch ein bodenlanges Kleid ragen.
+Es ist kein simulierter Stoff: Röcke und Kleider sind auf Gehen und Rennen
+abgestimmt, aber bei anderen weiten Bewegungen kann am Saum noch ein Bein
+durchscheinen, und Hände können weite Kleider berühren.
 
 Beide Exporte enthalten die Kleidung als eigene Objekte am selben Skelett, jeweils
 mit eigenem Material und einer grauen Textur, die mit der gewählten Farbe

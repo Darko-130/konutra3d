@@ -194,9 +194,9 @@ author. The editor shows whom to name, and exports hold the same lines in the fi
 
 Garments follow every body shape and motion. Skin that is out of sight below them
 is left out, and garments give way where the body would poke through. They are not
-simulated cloth: in wide movements, such as running in a skirt, a leg can still
-show through at the hem, hands can touch wide dresses, and the tips of shoes can
-show through a gown that reaches the floor.
+simulated cloth: skirts and dresses are fitted to walking and running, but in other
+wide movements a leg can still show through at the hem, and hands can touch wide
+dresses.
 
 Both exports contain what the figure wears as separate objects on the same
 skeleton, each with its own material and a grey texture that is multiplied by the

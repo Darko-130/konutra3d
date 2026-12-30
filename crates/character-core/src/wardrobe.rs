@@ -34,6 +34,20 @@ const UPPER_LAYER: f32 = 0.011;
 const IN_SHOES: f32 = 0.0015;
 /// Hair keeps this distance to the hat above it.
 const BELOW_HAT: f32 = 0.004;
+/// Skin keeps this distance to the hair that a hat presses down.
+const BELOW_HAIR: f32 = 0.009;
+/// Hair is left out below a hat down to this far from its top.
+const TOP_OF_HAIR: f32 = 0.06;
+/// A tight hat presses hair at most this deep into the head.
+const PRESSED: f32 = 0.006;
+/// The face takes up this share of a turn to each side, and hair keeps this
+/// distance to it.
+const FACE: f32 = 0.17;
+const BEFORE_FACE: f32 = 0.01;
+/// A ponytail begins this far from the head, and slides down by this much at
+/// most to come out below a hat.
+const TAIL: f32 = 0.03;
+const MAX_SLIDE: f32 = 0.09;
 
 /// Where a position of a garment is, relative to three anchors. Anchors count
 /// through the figure's positions first and then through its helpers.
@@ -129,11 +143,18 @@ impl GarmentMesh {
 /// Skin this close to the middle of the head belongs to it.
 const HEAD: f32 = 0.2;
 
+/// Parts of a hat that are this much farther away than its edge above them hang
+/// down freely.
+const HANGING: f32 = 1.25;
+
 /// Inner side of a hat as seen from the middle of the head.
-struct Dome {
+#[derive(Debug, Clone)]
+pub(crate) struct Dome {
     centre: [f32; 3],
     /// How far hair may reach by direction, in rows from bottom to top.
     radii: Vec<f32>,
+    /// How far the head reaches, without the ears.
+    head: Vec<f32>,
     /// Whether the hat is in this direction.
     covered: Vec<bool>,
 }
@@ -169,41 +190,102 @@ impl Dome {
                 *radius = least;
             }
         }
-        let covered = radii.iter().map(|radius| radius.is_finite()).collect();
-        // Around the edge the limit rises, so that hair comes out smoothly.
-        for rise in [1.2, 1.5, 2.0] {
-            Self::fill(&mut radii, rise, f32::INFINITY, f32::min);
-        }
-        // Hair may touch the hat rather than disappear in the head.
-        let mut head = vec![0.0f32; radii.len()];
-        for &p in skin {
-            let way = sub(p, centre);
-            if length(way) < HEAD {
-                let [column, row] = Self::direction(way).map(|x| x.round() as usize);
-                let radius = &mut head[Self::index(column, row)];
-                *radius = radius.max(length(way));
+        // What hangs down from the hat, like a bobble, is no wall.
+        for column in 0..Self::COLUMNS {
+            let mut wall = f32::INFINITY;
+            let mut ended = false;
+            for row in (0..Self::ROWS / 2).rev() {
+                let radius = &mut radii[Self::index(column, row)];
+                ended |= *radius > wall * HANGING;
+                wall = *radius;
+                if ended {
+                    *radius = f32::INFINITY;
+                }
             }
         }
-        for _ in 0..3 {
-            Self::fill(&mut head, 1.0, 0.0, f32::max);
+        let covered: Vec<bool> = radii.iter().map(|radius| radius.is_finite()).collect();
+        // The narrowest spot around counts, so that hair does not cut through edges.
+        let mut exact = radii.clone();
+        Self::fill(&mut exact, 1.0);
+        Self::narrow(&mut radii);
+        // Below the edge the limit rises, so that hair comes out smoothly.
+        for rise in [1.1, 1.2, 1.3, 1.6] {
+            Self::fill(&mut radii, rise);
         }
-        for (radius, head) in radii.iter_mut().zip(head) {
-            *radius = (*radius - BELOW_HAT).max((head + BELOW_HAT).min(*radius));
+        let full = Self::head(centre, skin);
+        let mut head = full.clone();
+        Self::narrow(&mut head);
+        for ((radius, head), exact) in radii.iter_mut().zip(&head).zip(exact) {
+            // Hair stays on the head as far as the hat has room for it.
+            let on_head = (head + BELOW_HAT).min(exact - 0.001);
+            *radius = (*radius - BELOW_HAT).max(on_head).max(head - PRESSED);
+        }
+        // Bangs hang in front of the face, which does not give way.
+        for (i, radius) in radii.iter_mut().enumerate().filter(|(i, _)| !covered[*i]) {
+            let around = (i % Self::COLUMNS) as f32 / Self::COLUMNS as f32 - 0.5;
+            if around.abs() < FACE {
+                *radius = radius.max(full[i] + BEFORE_FACE);
+            }
         }
         Self {
             centre,
             radii,
+            head,
             covered,
         }
     }
 
+    /// How far the head reaches in each direction.
+    fn head(centre: [f32; 3], skin: &[[f32; 3]]) -> Vec<f32> {
+        let mut radii = vec![f32::INFINITY; Self::COLUMNS * Self::ROWS];
+        for &p in skin {
+            let way = sub(p, centre);
+            let distance = length(way);
+            if distance < HEAD {
+                let [column, row] = Self::direction(way).map(|x| x.round() as usize);
+                let radius = &mut radii[Self::index(column, row)];
+                *radius = match radius.is_finite() {
+                    true => radius.max(distance),
+                    false => distance,
+                };
+            }
+        }
+        for _ in 0..3 {
+            Self::fill(&mut radii, 1.0);
+        }
+        for radius in &mut radii {
+            if radius.is_infinite() {
+                *radius = 0.0;
+            }
+        }
+        radii
+    }
+
+    /// Gives each direction the smallest value of those around it.
+    fn narrow(radii: &mut [f32]) {
+        let exact = radii.to_vec();
+        for row in 0..Self::ROWS {
+            for column in 0..Self::COLUMNS {
+                let radius = &mut radii[Self::index(column, row)];
+                if radius.is_infinite() {
+                    continue;
+                }
+                for row in row.saturating_sub(1)..=(row + 1).min(Self::ROWS - 1) {
+                    for column in column + Self::COLUMNS - 1..=column + Self::COLUMNS + 1 {
+                        *radius = radius.min(exact[Self::index(column, row)]);
+                    }
+                }
+            }
+        }
+    }
+
     /// Fills empty directions from those beside them.
-    fn fill(radii: &mut [f32], factor: f32, empty: f32, choose: fn(f32, f32) -> f32) {
+    fn fill(radii: &mut [f32], factor: f32) {
         let before = radii.to_vec();
         for row in 0..Self::ROWS {
             for column in 0..Self::COLUMNS {
                 let radius = &mut radii[Self::index(column, row)];
-                if *radius == empty {
+                if radius.is_infinite() {
                     let beside = [
                         (column + 1, row),
                         (column + Self::COLUMNS - 1, row),
@@ -211,7 +293,7 @@ impl Dome {
                         (column, row.saturating_sub(1)),
                     ];
                     let beside = beside.map(|(column, row)| before[Self::index(column, row)]);
-                    *radius = beside.into_iter().fold(empty, choose) * factor;
+                    *radius = beside.into_iter().fold(f32::INFINITY, f32::min) * factor;
                 }
             }
         }
@@ -229,9 +311,8 @@ impl Dome {
         row * Self::COLUMNS + column % Self::COLUMNS
     }
 
-    fn keep_inside(&self, p: [f32; 3]) -> [f32; 3] {
-        let way = sub(p, self.centre);
-        let distance = length(way);
+    /// How far hair may reach in a direction.
+    fn limit(&self, way: [f32; 3]) -> f32 {
         let [column, row] = Self::direction(way);
         let [x, y] = [column, row].map(|x| x.floor() as usize);
         let above = (y + 1).min(Self::ROWS - 1);
@@ -247,9 +328,55 @@ impl Dome {
                 limit += self.radii[Self::index(column, row)] * share;
             }
         }
+        limit
+    }
+
+    /// Moves a ponytail down as a whole until it comes out below the hat.
+    fn slide_tail(&self, hair: &mut [[f32; 3]]) {
+        let share = |way: [f32; 3]| {
+            let [column, row] = Self::direction(way).map(|x| x.round() as usize);
+            let beyond = length(way) - self.head[Self::index(column, row)];
+            match way[2] < 0.0 {
+                true => ((beyond - TAIL) / 0.03).clamp(0.0, 1.0),
+                false => 0.0,
+            }
+        };
+        let needed = hair.iter().map(|&p| {
+            let way = sub(p, self.centre);
+            let column = Self::direction(way)[0].round() as usize;
+            let edge = (0..Self::ROWS).find(|&row| self.covered[Self::index(column, row)]);
+            let Some(edge) = edge.filter(|_| share(way) == 1.0) else {
+                return 0.0;
+            };
+            let up = (edge as f32 - 1.0) / (Self::ROWS - 1) as f32 - 0.5;
+            way[1] - (up * std::f32::consts::PI).tan() * way[0].hypot(way[2])
+        });
+        let slide = needed.fold(0.0, f32::max).min(MAX_SLIDE);
+        for p in hair {
+            p[1] -= slide * share(sub(*p, self.centre));
+        }
+    }
+
+    /// Moves skin below the hair that the hat presses down.
+    fn below_hair(&self, p: [f32; 3]) -> [f32; 3] {
+        let way = sub(p, self.centre);
+        let distance = length(way);
+        let limit = self.limit(way) - BELOW_HAIR;
+        if distance <= limit || distance > HEAD {
+            return p;
+        }
+        std::array::from_fn(|axis| self.centre[axis] + way[axis] * limit / distance)
+    }
+
+    /// Moves hair below the hat.
+    fn keep_inside(&self, p: [f32; 3]) -> [f32; 3] {
+        let way = sub(p, self.centre);
+        let distance = length(way);
+        let limit = self.limit(way);
         if distance <= limit {
             return p;
         }
+        let [column, row] = Self::direction(way);
         let nearest = Self::index(column.round() as usize, row.round() as usize);
         // Long hair that hangs down far from the head stays as it is.
         let free = match self.covered[nearest] {
@@ -374,16 +501,37 @@ impl Wardrobe {
 
     /// Moves skin out of the way of the garments. Positions and normals are those
     /// of the naked figure.
-    pub(crate) fn tuck(&self, outfit: &Outfit, positions: &mut [[f32; 3]], normals: &[[f32; 3]]) {
+    pub(crate) fn tuck(
+        &self,
+        outfit: &Outfit,
+        positions: &mut [[f32; 3]],
+        normals: &[[f32; 3]],
+        hat: Option<&Dome>,
+    ) {
         let mut amounts = vec![0.0f32; positions.len()];
+        // The hair decides how far this skin has to go below the hat.
+        let below_hair = hat.and(outfit.get(Slot::Hair));
+        let below_hair = below_hair.map_or(&[][..], |hair| &self.get(hair).hides);
         for garment in outfit.worn() {
             for &(position, amount) in &self.get(garment).tucks {
+                if hat.is_some()
+                    && garment.slot() == Slot::Hat
+                    && below_hair.binary_search(&position).is_ok()
+                {
+                    continue;
+                }
                 let most = &mut amounts[usize::from(position)];
                 *most = most.max(amount);
             }
         }
         for ((p, normal), amount) in positions.iter_mut().zip(normals).zip(amounts) {
             *p = std::array::from_fn(|axis| p[axis] - normal[axis] * amount);
+        }
+        if let Some(hat) = hat {
+            for &position in below_hair {
+                let p = &mut positions[usize::from(position)];
+                *p = hat.below_hair(*p);
+            }
         }
     }
 
@@ -416,7 +564,20 @@ impl Wardrobe {
         if garment.slot() == Slot::Hair
             && let Some(hat) = outfit.get(Slot::Hat)
         {
-            self.press_below(hat, &mut positions, figure);
+            let made;
+            let dome = match &figure.hat {
+                Some(dome) => dome,
+                None => {
+                    made = self.dome(hat, figure);
+                    &made
+                }
+            };
+            if garment == Garment::Ponytail {
+                dome.slide_tail(&mut positions);
+            }
+            for p in &mut positions {
+                *p = dome.keep_inside(*p);
+            }
         }
         if garment.slot() == Slot::Glasses {
             mesh.move_off_the_face(&mut positions, figure);
@@ -442,7 +603,9 @@ impl Wardrobe {
             }
             if let Some(top) = shoes_up_to {
                 let below = ((top - base[1]) / 0.015 + 0.5).clamp(0.0, 1.0);
-                change -= (height + change - IN_SHOES).clamp(0.0, MAX_PUSH) * below;
+                // Shoes push the skin inwards.
+                let ground = height_above(figure.positions[skin], figure.anchors[skin], normal);
+                change -= (height + change - ground - IN_SHOES).clamp(0.0, MAX_PUSH) * below;
             }
             *p = std::array::from_fn(|axis| p[axis] + normal[axis] * change);
             if garment.slot() == Slot::Dress {
@@ -453,8 +616,8 @@ impl Wardrobe {
         positions
     }
 
-    /// Flattens hair where a hat needs the room.
-    fn press_below(&self, hat: Garment, positions: &mut [[f32; 3]], figure: &Figure) {
+    /// The room for hair below a hat.
+    pub(crate) fn dome(&self, hat: Garment, figure: &Figure) -> Dome {
         let hat = self.get(hat);
         let scalp = hat
             .hides
@@ -462,15 +625,12 @@ impl Wardrobe {
             .map(|&skin| figure.anchors[usize::from(skin)]);
         let sum = scalp.fold([0.0; 3], add);
         let centre = sum.map(|x| x / hat.hides.len().max(1) as f32);
-        let dome = Dome::new(
+        Dome::new(
             centre,
             &hat.mesh,
             &hat.fit(figure),
             &figure.anchors[..figure.normals.len()],
-        );
-        for p in positions {
-            *p = dome.keep_inside(*p);
-        }
+        )
     }
 
     /// Positions of a garment that another one hides completely.
@@ -483,14 +643,19 @@ impl Wardrobe {
         let limit = self.hem_above(garment.slot(), outfit);
         let limit = limit.map_or(f32::MAX, |hem| hem + overlap);
         let above = match garment.slot() {
-            Slot::Hair => outfit.get(Slot::Hat),
             Slot::Socks => outfit.get(Slot::Shoes),
+            // Only at the top, because bangs hang in front of covered skin.
+            Slot::Hair => outfit.get(Slot::Hat),
             _ => None,
         };
         let hides = above.map_or(&[][..], |above| &self.get(above).hides);
+        let from = match garment.slot() {
+            Slot::Hair => bounds(&mesh.mesh.positions).1[1] - TOP_OF_HAIR,
+            _ => f32::MIN,
+        };
         let positions = mesh.mesh.positions.iter().zip(&mesh.skin);
         positions
-            .map(|(p, skin)| p[1] > limit || hides.contains(skin))
+            .map(|(p, skin)| p[1] > limit || p[1] > from && hides.contains(skin))
             .collect()
     }
 
@@ -498,7 +663,8 @@ impl Wardrobe {
     /// shape.
     pub fn dress(&self, base: &BaseMesh, outfit: &Outfit) -> Dressed {
         let mut hidden = vec![false; base.positions.len()];
-        for garment in outfit.worn() {
+        // Hair has gaps, so the skin below it stays.
+        for garment in outfit.worn().filter(|garment| garment.slot() != Slot::Hair) {
             for &position in &self.get(garment).hides {
                 hidden[usize::from(position)] = true;
             }
@@ -616,6 +782,8 @@ mod tests {
                 let mesh = morpher.wardrobe().get(garment);
                 let positions = mesh.fit(&figure);
                 let points = positions.iter().zip(&mesh.skin).zip(&mesh.clearance);
+                // The train of a gown lies freely beside the feet.
+                let points = points.filter(|((p, _), _)| !garment.is_skirt() || p[1] > 0.2);
                 let missing = points.map(|((p, &skin), clearance)| {
                     let skin = usize::from(skin);
                     clearance - height_above(*p, figure.anchors[skin], figure.normals[skin])
@@ -640,8 +808,7 @@ mod tests {
             let mesh = morpher.wardrobe().get(garment);
             let on_face = Slot::FACE.contains(&garment.slot())
                 || matches!(garment.slot(), Slot::Beard | Slot::Glasses);
-            let open = on_face || garment.slot() == Slot::Hair;
-            assert_eq!(mesh.hides.is_empty(), open, "{garment:?}");
+            assert_eq!(mesh.hides.is_empty(), on_face, "{garment:?}");
             assert_eq!(mesh.tucks.is_empty(), on_face, "{garment:?}");
         }
         character.outfit.wear(Garment::LongHair);
@@ -677,6 +844,41 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn ears_stay_below_hair_and_hat() {
+        let morpher = Morpher::embedded().unwrap();
+        for hat in Garment::of(Slot::Hat) {
+            let mut character = Character::default();
+            character.outfit = dressed(&[Garment::LongHair, hat]);
+            let figure = morpher.figure(&character);
+            let dome = figure.hat.as_ref().unwrap();
+            let hidden = &morpher.wardrobe().get(Garment::LongHair).hides;
+            assert!(hidden.is_sorted() && hidden.len() > 500);
+            for &skin in hidden {
+                let way = sub(figure.positions[usize::from(skin)], dome.centre);
+                assert!(length(way) < dome.limit(way), "{skin} below {hat:?}");
+            }
+            // The body itself keeps its skin below hair.
+            let body = morpher
+                .wardrobe()
+                .dress(morpher.base(), &dressed(&[Garment::LongHair]));
+            assert_eq!(body.body, *morpher.base());
+        }
+    }
+
+    #[test]
+    fn a_ponytail_comes_out_below_the_hat() {
+        let morpher = Morpher::embedded().unwrap();
+        let figure = morpher.figure(&Character::default());
+        let fit = |outfit: &Outfit| morpher.wardrobe().fit(Garment::Ponytail, outfit, &figure);
+        let free = fit(&dressed(&[Garment::Ponytail]));
+        let below = fit(&dressed(&[Garment::Ponytail, Garment::SantaHat]));
+        let tips = |hair: &[[f32; 3]]| bounds(hair).0;
+        // As a whole, so it is as long as before and does not come closer.
+        assert!((tips(&free)[2] - tips(&below)[2]).abs() < 0.01);
+        assert!((0.0..=MAX_SLIDE + 0.001).contains(&(tips(&free)[1] - tips(&below)[1])));
     }
 
     #[test]

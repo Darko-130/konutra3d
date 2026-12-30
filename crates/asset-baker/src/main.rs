@@ -7,10 +7,14 @@ mod cover;
 mod garment;
 mod obj;
 mod rig;
+mod swing;
 mod target;
 
-use character_core::{Garment, Slot, asset, morph};
+use character_core::{Garment, Language, Morpher, Slot, asset, morph, presets::PRESETS};
 use std::{path::Path, process::ExitCode};
+
+/// Skirts are tried on by these presets.
+const MOVERS: [&str; 3] = ["Woman", "Athletic woman", "Plump"];
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -55,6 +59,19 @@ fn bake(source: &Path, garments: &Path, output: &Path) -> Result<String, String>
     wardrobe
         .prepare(mesh, skeleton.bones.len())
         .map_err(|e| e.to_string())?;
+    let morpher = Morpher::new(
+        mesh.clone(),
+        targets.clone(),
+        skeleton.clone(),
+        wardrobe.clone(),
+    )
+    .map_err(|e| e.to_string())?;
+    let figures = PRESETS
+        .iter()
+        .filter(|preset| MOVERS.contains(&preset.name(Language::English)));
+    let movers: Vec<_> = figures
+        .map(|preset| swing::Mover::new(&morpher, &preset.character()))
+        .collect();
     for (garment, id) in wardrobe.garments.iter_mut().zip(Garment::ALL) {
         if Slot::FACE.contains(&id.slot()) || matches!(id.slot(), Slot::Beard | Slot::Glasses) {
             continue;
@@ -64,7 +81,15 @@ fn bake(source: &Path, garments: &Path, output: &Path) -> Result<String, String>
             .then(|| image::open(&path).map(|image| image.to_luma_alpha8()))
             .transpose()
             .map_err(|e| format!("{}: {e}", path.display()))?;
+        let declared = garment.hides.clone();
         cover::cover(garment, *id, mesh, hair.as_ref());
+        if id.is_skirt() {
+            let [before, after] =
+                swing::settle(garment, &movers, mesh, &wardrobe.helpers, &skeleton);
+            println!("{}: {before} spots poke through, now {after}", garment.name);
+            garment.hides = declared;
+            cover::cover(garment, *id, mesh, None);
+        }
     }
     let mesh_bytes = asset::encode(mesh);
     let target_bytes = asset::encode_targets(&targets);

@@ -288,6 +288,13 @@ def texture(name, folder, kind, box, size, used, lens):
     result = Image.fromarray((values * 255).round().astype(np.uint8))
     if kind == "lace":
         strength = np.asarray(alpha.crop(crop).resize((size, size), Image.LANCZOS))
+    if name == "FullBeard":
+        # Skin and shirt would show through the many small holes.
+        closed = Image.fromarray(strength).filter(ImageFilter.MaxFilter(11))
+        closed = closed.filter(ImageFilter.MinFilter(11))
+        # The edge keeps its strands.
+        inside = np.asarray(closed.filter(ImageFilter.MinFilter(25))) > 128
+        strength = np.where(inside, np.asarray(closed), strength)
     if kind in ("hair", "strands", "lace"):
         result = Image.merge("LA", (result, Image.fromarray(strength)))
     return result
