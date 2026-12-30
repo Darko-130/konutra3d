@@ -9,13 +9,15 @@ user interface is available in English and German.
 
 Status: **milestone 10**.
 
-![Face tab with sliders and a close-up of the head](docs/face.png)
+![Eight very different figures side by side](docs/figures.jpg)
 
-![Look tab with skin tones and eyes](docs/look.png)
+![Close-ups of their faces](docs/faces.jpg)
 
-![Clothes tab with a dressed figure](docs/clothes.png)
-
-![Motion tab with a running figure](docs/motion.png)
+| | |
+|---|---|
+| ![Body tab with sliders](docs/body.png) | ![Face tab with a close-up of the head](docs/face.png) |
+| ![Look tab with skin tones and eyes](docs/look.png) | ![Clothes tab with a dressed figure](docs/clothes.png) |
+| ![Motion tab with a running figure](docs/motion.png) | ![Menu that lets AI agents in](docs/agents.png) |
 
 ## AppImage
 
@@ -161,6 +163,12 @@ to name their author. The editor shows whom to name, and exports hold the same l
 in the field `copyright`. The full list is in `assets/licenses/MakeHuman-look.md`.
 All other eyes are CC0.
 
+![Twelve of the eyes: natural, animal, fantasy, anime and toon](docs/eyes.jpg)
+
+*Eyes in this picture under CC BY: “Grey-green” by callharvey3d, “Snake” by
+culturalibre, “Earth”, “Gold, sparkling” and “Glowing” by Elvaerwyn, cropped and
+resized; [links](assets/licenses/MakeHuman-look.md).*
+
 ## Hair and clothes
 
 The “Clothes” tab offers 10 hairstyles, 8 tops, 6 bottoms and 3 pairs of shoes. All
@@ -177,6 +185,8 @@ skeleton, each with its own material and a grey texture that is multiplied by th
 chosen colour. “Clothes” and “Colours” do not affect the export.
 
 ## Motions
+
+![Walking, running, crouching, sitting and waving](docs/motions.jpg)
 
 The “Motion” tab plays standing, walking, running, jumping, crouching, sitting and
 waving. Seven sliders change the style, such as pace, step length or posture. They
@@ -213,6 +223,10 @@ The editor rejects files with an unknown version. Files do not depend on the
 language of the interface.
 
 ## GLB export
+
+![An exported figure rendered in Blender](docs/blender.jpg)
+
+*An exported figure, rendered in Blender*
 
 The file contains the figure in its rest pose with normals and UVs, in metres, Y up,
 facing +Z. Topology, UVs and bones are the same for every figure that

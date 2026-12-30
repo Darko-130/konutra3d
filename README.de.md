@@ -8,13 +8,15 @@ Regler für Körper und Gesicht, direktes Formen mit der Maus, Haut und Augen, H
 Zufallsfiguren, Bewegungen, Undo, Speichern, Laden und GLB-Export mit Skelett.
 Die Oberfläche gibt es auf Englisch und Deutsch.
 
-![Reiter „Gesicht“ mit Reglern und Nahansicht des Kopfes](docs/face.png)
+![Acht ganz verschiedene Figuren nebeneinander](docs/figures.jpg)
 
-![Reiter „Look“ mit Hauttönen und Augen](docs/look.png)
+![Ihre Gesichter in Nahansicht](docs/faces.jpg)
 
-![Reiter „Kleidung“ mit angezogener Figur](docs/clothes.png)
-
-![Reiter „Bewegung“ mit rennender Figur](docs/motion.png)
+| | |
+|---|---|
+| ![Reiter „Körper“ mit Reglern](docs/body.png) | ![Reiter „Gesicht“ mit Nahansicht des Kopfes](docs/face.png) |
+| ![Reiter „Look“ mit Hauttönen und Augen](docs/look.png) | ![Reiter „Kleidung“ mit angezogener Figur](docs/clothes.png) |
+| ![Reiter „Bewegung“ mit rennender Figur](docs/motion.png) | ![Menü, das KI-Agenten erlaubt](docs/agents.png) |
 
 ## AppImage
 
@@ -162,6 +164,12 @@ Urheber nennen. Der Editor zeigt an, wen, und Exporte enthalten dieselbe Zeile i
 Feld `copyright`. Die ganze Liste steht in `assets/licenses/MakeHuman-look.md`. Alle
 anderen Augen sind CC0.
 
+![Zwölf der Augen: natürlich, Tiere, Fantasie, Anime und Comic](docs/eyes.jpg)
+
+*Augen in diesem Bild unter CC BY: „Graugrün“ von callharvey3d, „Schlange“ von
+culturalibre, „Erde“, „Gold, funkelnd“ und „Glühend“ von Elvaerwyn, zugeschnitten und
+skaliert; [Links](assets/licenses/MakeHuman-look.md).*
+
 ## Haare und Kleidung
 
 Der Reiter „Kleidung“ bietet 10 Frisuren, 8 Oberteile, 6 Unterteile und 3 Paar
@@ -178,6 +186,8 @@ mit eigenem Material und einer grauen Textur, die mit der gewählten Farbe
 multipliziert wird. „Kleidung“ und „Farben“ haben auf den Export keinen Einfluss.
 
 ## Bewegungen
+
+![Gehen, Rennen, Hocken, Sitzen und Winken](docs/motions.jpg)
 
 Der Reiter „Bewegung“ spielt Stehen, Gehen, Rennen, Springen, Hocken, Sitzen und
 Winken ab. Sieben Regler ändern den Stil, etwa Tempo, Schrittlänge oder Haltung. Sie
@@ -211,6 +221,10 @@ gespeicherten. Dateien mit unbekannter Version lehnt der Editor ab.
 Die Sprache der Oberfläche spielt für die Dateien keine Rolle.
 
 ## GLB-Export
+
+![Eine exportierte Figur, in Blender gerendert](docs/blender.jpg)
+
+*Eine exportierte Figur, in Blender gerendert*
 
 Die Datei enthält die Figur in Ruhehaltung mit Normalen und UVs, in Metern, Y nach
 oben, Blick nach +Z. Topologie, UVs und Knochen sind bei jeder Figur mit
