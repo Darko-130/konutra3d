@@ -4,7 +4,7 @@
 //! together from a grey map of the skin, masks and a picture of the eye, so that
 //! any colours are possible.
 
-use crate::{Detail, Details, Language};
+use crate::{Detail, Details, Language, skin};
 use image::{ExtendedColorType, ImageEncoder, ImageFormat, codecs::jpeg::JpegEncoder};
 use std::sync::OnceLock;
 
@@ -23,7 +23,7 @@ const EYE_TOP: usize = 8;
 const EYE_SIZE: usize = 344;
 
 /// The texture is put together in so many pieces at once.
-const PIECES: usize = 8;
+pub(crate) const PIECES: usize = 8;
 
 /// Value in the map of the skin that leaves the colour as it is.
 pub(crate) const MIDDLE: f32 = 200.0;
@@ -229,6 +229,8 @@ impl Look {
         let [r, g, b] = self.skin.map(f32::from);
         let blush = shaded([r * 1.02, g * 0.72, b * 0.7].map(|x| x as u8));
 
+        let [blood, pigment] = skin::tone_factors(self.skin);
+
         let details = Detail::ALL.iter().map(|&d| (d, self.details.get(d)));
         let details: Vec<_> = details
             .filter(|(_, amount)| amount.strength > 0)
@@ -244,8 +246,16 @@ impl Look {
                 scope.spawn(move || {
                     let start = index * piece;
                     let shades = &maps.shades[start..start + piece];
-                    for (pixel, &shade) in pixels.iter_mut().zip(shades) {
+                    let tones = &maps.tones[start..start + piece];
+                    for ((pixel, &shade), tone) in pixels.iter_mut().zip(shades).zip(tones) {
+                        let [more_blood, more_pigment] = tone.map(f32::from);
                         *pixel = skin[usize::from(shade)];
+                        for channel in 0..3 {
+                            let change =
+                                more_blood * blood[channel] + more_pigment * pigment[channel];
+                            let value = f32::from(pixel[channel]) * (1.0 + change);
+                            pixel[channel] = (value + 0.5) as u8;
+                        }
                     }
                     for spot in &maps.spots[index] {
                         let at = spot.pixel as usize - start;
@@ -307,6 +317,8 @@ fn mix(from: [u8; 4], to: [u8; 4], share: f32) -> [u8; 4] {
 /// The embedded pictures, ready to be put together.
 struct Maps {
     shades: Vec<u8>,
+    /// Small differences in the colour of the skin.
+    tones: Vec<[i8; 2]>,
     /// Pixels that are not just skin, for each piece of the texture.
     spots: Vec<Vec<Spot>>,
     /// Inside of the mouth, teeth and tongue.
@@ -337,6 +349,7 @@ fn maps() -> &'static Maps {
         }
         Maps {
             shades: skin.pixels().map(|p| p.0[0]).collect(),
+            tones: skin::tones(),
             spots,
             mouth: mouth
                 .pixels()
@@ -346,6 +359,15 @@ fn maps() -> &'static Maps {
                 .collect(),
         }
     })
+}
+
+/// How much of each pixel belongs to the lips.
+pub(crate) fn lips() -> Vec<u8> {
+    let mut lips = vec![0; SIZE * SIZE];
+    for spot in maps().spots.iter().flatten() {
+        lips[spot.pixel as usize] = spot.lips;
+    }
+    lips
 }
 
 pub(crate) fn decode(file: &[u8]) -> image::DynamicImage {

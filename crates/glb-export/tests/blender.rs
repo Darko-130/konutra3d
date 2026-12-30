@@ -61,12 +61,19 @@ fn check(character: &Character, name: &str) {
     assert!(report["rest_error"].as_f64().unwrap() < 1e-4);
     assert_eq!(report["triangles"], base.triangles.len());
     assert_eq!(report["materials"].as_array().unwrap().len(), parts);
-    // All parts of the body share the texture.
+    // All parts of the body share the colours; only skin has pores.
     let textures = report["textures"].as_array().unwrap();
     assert_eq!(textures.len(), parts);
-    for size in textures {
-        assert_eq!(*size, serde_json::json!([2048, 2048]));
+    for (images, part) in textures.iter().zip(report["materials"].as_array().unwrap()) {
+        let mut expected = serde_json::json!({ "body": [2048, 2048] });
+        if part == "body" {
+            expected["skin_normal"] = serde_json::json!([4096, 4096]);
+            expected["skin_roughness"] = serde_json::json!([1024, 1024]);
+        }
+        assert_eq!(*images, expected, "{part}");
     }
+    let connected = serde_json::json!({ "Normal": "NORMAL_MAP", "Roughness": "SEPARATE_COLOR" });
+    assert_eq!(report["skin"], connected);
     for scale in report["scales"].as_array().unwrap() {
         assert_close(scale, &[1.0; 3], "scale");
     }

@@ -186,7 +186,18 @@ jeweils in jeder Farbe. Zu allem gibt es einen Regler für die Stärke. Die Deta
 auf die Textur gemalt und ändern die Oberfläche nicht, Falten werfen also keine
 Schatten.
 
-Exporte enthalten Haut, Augen und Mund als eine Textur mit 2048 × 2048 Pixeln.
+**Hautoberfläche:** Poren, ungleichmäßiger Glanz und kleine Farbunterschiede werden
+einmal aus dem Körper in Ruhe berechnet. So sind keine Nähte zu sehen, und nichts
+schwimmt, wenn sich die Figur bewegt. Stirn, Nase und Lippen glänzen mehr als der
+Rest. Im Editor ist der Rand von Schatten weich und rötlich, auf dunkler Haut weniger.
+
+![Helle und dunkle Haut ohne und mit Poren, Glanz und weichen Schatten](docs/skin.jpg)
+
+*Links in jedem Paar 0.8.2, rechts diese Version.*
+
+Exporte enthalten die Farben von Haut, Augen und Mund als eine Textur mit 2048 × 2048
+Pixeln, die Poren als Normal-Map mit 4096 × 4096 und den Glanz als Roughness-Map mit
+1024 × 1024. Den weichen Schattenrand gibt es nur im Editor.
 Augenbrauen, Wimpern und Zähne sind eigene Objekte.
 
 **20 der Augen stehen unter CC BY.** Wer eine Figur damit veröffentlicht, muss ihren

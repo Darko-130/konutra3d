@@ -14,6 +14,7 @@ mod lighting;
 mod motion;
 mod scene;
 mod sculpt;
+mod skin;
 mod studio;
 mod ui;
 
@@ -53,6 +54,7 @@ fn main() -> AppExit {
         })
         .add_plugins((
             lighting::LightingPlugin,
+            skin::SkinPlugin,
             scene::ScenePlugin,
             sculpt::SculptPlugin,
             motion::MotionPlugin,

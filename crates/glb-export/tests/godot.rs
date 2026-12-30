@@ -53,6 +53,17 @@ fn check(character: &Character, name: &str) {
         report["body_textures"],
         serde_json::json!([2048, 2048, 2048])
     );
+    // Pores need tangents, which Godot computes itself. Channel 1 is green.
+    assert_eq!(
+        report["skin"],
+        serde_json::json!({ "body": {
+            "normal": 4096,
+            "roughness": 1024,
+            "channel": 1,
+            "factor": 1.0,
+            "tangents": true,
+        } })
+    );
     assert!(number("deviation") < 0.5, "{report}");
 
     // Straightened legs make the T-pose slightly taller than the rest pose.

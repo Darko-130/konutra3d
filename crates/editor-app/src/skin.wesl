@@ -1,0 +1,97 @@
+// Skin: pores and shine from textures, and light that spreads below the surface.
+
+import bevy_pbr::render::{
+    forward_io::{VertexOutput, FragmentOutput},
+    mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
+    mesh_view_bindings::{lights, view},
+    mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT,
+    pbr_fragment::pbr_input_from_standard_material,
+    pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
+    pbr_types::PbrInput,
+    shadows::fetch_directional_shadow,
+};
+
+struct Skin {
+    // How far light spreads below the surface; less on dark skin.
+    scatter: f32,
+    // 1 with pores and shine, 0 for the plain grey figure.
+    surface: f32,
+}
+
+@group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> skin: Skin;
+@group(constants::MATERIAL_BIND_GROUP) @binding(101) var relief: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(102) var smooth_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(103) var gloss: texture_2d<f32>;
+
+// Red light travels farthest below the surface.
+const REACH: vec3<f32> = vec3<f32>(0.36, 0.15, 0.09);
+const INVERSE_PI: f32 = 0.31830987;
+
+@fragment
+fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
+    var pbr = pbr_input_from_standard_material(in, is_front);
+    let shine = textureSample(gloss, smooth_sampler, in.uv).rg;
+    let slope = (textureSample(relief, smooth_sampler, in.uv).rg * 255.0 - 128.0) / 127.0;
+    pbr.material.perceptual_roughness =
+        mix(pbr.material.perceptual_roughness, shine.g, skin.surface);
+    pbr.N = with_pores(pbr.N, slope * skin.surface, in);
+
+    var out: FragmentOutput;
+    out.color = apply_pbr_lighting(pbr);
+    out.color += vec4(spread_light(pbr, shine.r * skin.scatter), 0.0);
+    out.color = main_pass_post_lighting_processing(pbr, out.color);
+    return out;
+}
+
+// The directions of the texture follow from neighbouring pixels. So the mesh
+// needs no tangents, which would have to change with every slider.
+fn with_pores(normal: vec3<f32>, slope: vec2<f32>, in: VertexOutput) -> vec3<f32> {
+    let place_x = dpdx(in.world_position.xyz);
+    let place_y = dpdy(in.world_position.xyz);
+    let uv_x = dpdx(in.uv);
+    let uv_y = dpdy(in.uv);
+    let across_x = cross(normal, place_x);
+    let across_y = cross(place_y, normal);
+    let turn = sign(dot(place_x, across_y));
+    let right = (across_y * uv_x.x + across_x * uv_y.x) * turn;
+    let up = -(across_y * uv_x.y + across_x * uv_y.y) * turn;
+    let scale = inverseSqrt(max(max(dot(right, right), dot(up, up)), 1e-20));
+    let rise = sqrt(max(1.0 - dot(slope, slope), 0.01));
+    return normalize(normal * rise + (right * slope.x + up * slope.y) * scale);
+}
+
+// Light that enters the skin comes out again beside that place. Hence the edge of
+// a shadow is soft and reddish. This is what the lamps add there.
+fn spread_light(pbr: PbrInput, amount: f32) -> vec3<f32> {
+    var added = vec3(0.0);
+    if amount <= 0.0 {
+        return added;
+    }
+    let reach = REACH * amount;
+    let view_z = dot(vec4(
+        view.view_from_world[0].z,
+        view.view_from_world[1].z,
+        view.view_from_world[2].z,
+        view.view_from_world[3].z,
+    ), pbr.world_position);
+    for (var i = 0u; i < lights.n_directional_lights; i++) {
+        let facing = dot(pbr.world_normal, lights.directional_lights[i].direction_to_light);
+        let wrapped = saturate((facing + reach) / (1.0 + reach));
+        let more = max(wrapped * sqrt(wrapped) - saturate(facing), vec3(0.0));
+        // Most of the skin is well lit or turned away and is done here.
+        if more.r <= 0.0 {
+            continue;
+        }
+        var shadow = 1.0;
+        let flags = lights.directional_lights[i].flags;
+        if facing > 0.0 && (pbr.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u
+                && (flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u {
+            shadow = fetch_directional_shadow(
+                i, pbr.world_position, pbr.world_normal, view_z, pbr.frag_coord.xy);
+            // Turned away, the skin lies in its own shadow, which says nothing.
+            shadow = mix(1.0, shadow, smoothstep(0.0, 0.2, facing));
+        }
+        added += more * shadow * lights.directional_lights[i].color.rgb;
+    }
+    return added * pbr.material.base_color.rgb * INVERSE_PI * view.exposure;
+}

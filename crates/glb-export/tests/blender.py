@@ -75,6 +75,16 @@ bpy.context.view_layer.update()
 bent = deformed()
 
 
+def skin_inputs(material):
+    """From which kind of node pores and shine reach the material."""
+    shader = next(n for n in material.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    kinds = {}
+    for name in ["Normal", "Roughness"]:
+        links = shader.inputs[name].links
+        kinds[name] = links[0].from_node.type if links else None
+    return kinds
+
+
 def garment_report(o, before):
     after = deformed(o)
     images = [n.image for n in o.data.materials[0].node_tree.nodes if n.type == "TEX_IMAGE"]
@@ -107,11 +117,10 @@ report = {
     "rest_error": max(math.dist(a, b) for a, b in zip(rest, unposed)),
     "triangles": len(mesh.loop_triangles),
     "textures": [
-        list(n.image.size)
+        {n.image.name: list(n.image.size) for n in m.node_tree.nodes if n.type == "TEX_IMAGE"}
         for m in mesh.materials
-        for n in m.node_tree.nodes
-        if n.type == "TEX_IMAGE"
     ],
+    "skin": skin_inputs(mesh.materials["body"]),
     "materials": [m.name for m in mesh.materials],
     "bones": {
         b.name: gltf(armature.matrix_world @ b.head_local) for b in armature.data.bones

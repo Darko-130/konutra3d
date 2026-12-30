@@ -181,7 +181,18 @@ for the lips. Presets keep the look, only the wrinkles follow the age of the pre
 colour. Every one of them has a slider for its strength. They are painted on the
 texture and do not change the surface, so wrinkles cast no shadows.
 
-Exports contain skin, eyes and mouth as one texture of 2048 × 2048 pixels.
+**Surface of the skin:** pores, uneven shine and small differences in colour are
+computed once from the body at rest, so no seams show and nothing swims when the
+figure moves. Forehead, nose and lips shine more than the rest. In the editor the
+edge of a shadow is soft and reddish, less so on dark skin.
+
+![Light and dark skin without and with pores, shine and soft shadows](docs/skin.jpg)
+
+*On the left of each pair 0.8.2, on the right this version.*
+
+Exports contain the colours of skin, eyes and mouth as one texture of 2048 × 2048
+pixels, the pores as a normal map of 4096 × 4096 and the shine as a roughness map of
+1024 × 1024. The soft edge of shadows exists only in the editor.
 Eyebrows, eyelashes and teeth are separate objects.
 
 **20 of the eyes are licensed under CC BY.** Whoever publishes a figure with them has

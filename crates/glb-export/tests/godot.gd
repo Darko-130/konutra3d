@@ -26,9 +26,19 @@ func _init() -> void:
 			"skeleton": garment.get_node(garment.skeleton) == skeleton,
 		}
 	var body_textures := []
+	var skin := {}
 	for surface in mesh.mesh.get_surface_count():
 		var body_material: BaseMaterial3D = mesh.mesh.surface_get_material(surface)
 		body_textures.append(body_material.albedo_texture.get_width())
+		if body_material.normal_enabled:
+			var arrays := mesh.mesh.surface_get_arrays(surface)
+			skin[body_material.resource_name] = {
+				"normal": body_material.normal_texture.get_width(),
+				"roughness": body_material.roughness_texture.get_width(),
+				"channel": body_material.roughness_texture_channel,
+				"factor": body_material.roughness,
+				"tangents": arrays[Mesh.ARRAY_TANGENT] != null,
+			}
 	var profile := SkeletonProfileHumanoid.new()
 	var unknown := []
 	var deviation := 0.0
@@ -78,6 +88,7 @@ func _init() -> void:
 		"bones": skeleton.get_bone_count(),
 		"unknown": unknown,
 		"body_textures": body_textures,
+		"skin": skin,
 		"surfaces": mesh.mesh.get_surface_count(),
 		"deviation": rad_to_deg(deviation),
 		"height": rest.high.y - rest.low.y,

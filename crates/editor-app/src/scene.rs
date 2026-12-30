@@ -1,5 +1,6 @@
 //! Figure and floor.
 
+use crate::skin::{SkinMaps, SkinMaterial};
 use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::NoFrustumCulling,
@@ -21,9 +22,6 @@ use std::{collections::HashMap, sync::Arc};
 
 /// Matte, neutral tone.
 const CLAY: Color = Color::srgb(0.55, 0.55, 0.55);
-
-/// Of 255. Enough shine to give dark skin its shape.
-const SKIN_ROUGHNESS: u8 = 158;
 
 /// Factor on the material colour, warm instead of grey.
 const HIGHLIGHT_TINT: [f32; 4] = [1.5, 1.05, 0.6, 1.0];
@@ -154,14 +152,15 @@ fn spawn_character(
     mut commands: Commands,
     shaper: Res<Shaper>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<SkinMaterial>>,
+    maps: Res<SkinMaps>,
 ) {
     // `shape_figure` sets shape and normals before the first frame.
     commands.spawn((
         FigureMesh,
         NoFrustumCulling,
         Mesh3d(meshes.add(to_bevy_mesh(shaper.0.base()))),
-        MeshMaterial3d(materials.add(clay_material())),
+        MeshMaterial3d(materials.add(maps.plain(clay_material()))),
     ));
 }
 
@@ -183,8 +182,9 @@ pub fn shown(figure: &Figure, visible: &Visible) -> Character {
 fn color(
     figure: Res<Figure>,
     visible: Res<Visible>,
-    body: Single<&MeshMaterial3d<StandardMaterial>, With<FigureMesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    body: Single<&MeshMaterial3d<SkinMaterial>, With<FigureMesh>>,
+    maps: Res<SkinMaps>,
+    mut materials: ResMut<Assets<SkinMaterial>>,
     mut images: ResMut<Assets<Image>>,
     mut painted: Local<Option<Option<Look>>>,
 ) {
@@ -196,16 +196,12 @@ fn color(
     let Some(mut material) = materials.get_mut(&body.0) else {
         return;
     };
-    let old = [
-        material.base_color_texture.take(),
-        material.metallic_roughness_texture.take(),
-    ];
-    for texture in old.iter().flatten() {
-        images.remove(texture);
+    if let Some(texture) = material.base.base_color_texture.take() {
+        images.remove(&texture);
     }
     *material = match look {
-        Some(look) => skin_material(body_texture(&look), &mut images),
-        None => clay_material(),
+        Some(look) => maps.material(look.skin, images.add(body_texture(&look))),
+        None => maps.plain(clay_material()),
     };
 }
 
@@ -214,16 +210,6 @@ fn clay_material() -> StandardMaterial {
         base_color: CLAY,
         perceptual_roughness: 0.85,
         reflectance: 0.3,
-        ..default()
-    }
-}
-
-pub fn skin_material(texture: Image, images: &mut Assets<Image>) -> StandardMaterial {
-    StandardMaterial {
-        base_color_texture: Some(images.add(texture)),
-        perceptual_roughness: 1.0,
-        metallic_roughness_texture: Some(images.add(body_gloss())),
-        reflectance: 0.5,
         ..default()
     }
 }
@@ -286,23 +272,6 @@ fn linear_to_srgb(value: f32) -> f32 {
     } else {
         1.055 * value.powf(1.0 / 2.4) - 0.055
     }
-}
-
-/// Eyes are shiny and skin is not. The green channel holds the roughness.
-fn body_gloss() -> Image {
-    const SIZE: usize = 128;
-    let mut image = square(SIZE, TextureFormat::Rgba8Unorm);
-    let [left, top, side] = look::EYE_AREA.map(|x| x * SIZE as f32);
-    let mut data = Vec::with_capacity(SIZE * SIZE * 4);
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let [x, y] = [x, y].map(|at| at as f32 + 0.5);
-            let eye = x >= left && x < left + side && y >= top && y < top + side;
-            data.extend([0, if eye { 40 } else { SKIN_ROUGHNESS }, 0, 255]);
-        }
-    }
-    image.data = Some(data);
-    image
 }
 
 fn square(size: usize, format: TextureFormat) -> Image {
@@ -504,7 +473,8 @@ fn garment_colors(mesh: &BaseMesh, chosen: [u8; 3]) -> Vec<[f32; 4]> {
 /// Everything to show a figure besides the edited one.
 pub struct Model {
     pub body: Mesh,
-    pub skin: Image,
+    /// Colour of the skin, and the texture for the body.
+    pub skin: ([u8; 3], Image),
     pub garments: Vec<(Garment, Mesh, Image)>,
     /// Without shoes.
     pub height: f32,
@@ -534,7 +504,7 @@ impl Model {
         Self {
             garments: garments.collect(),
             body,
-            skin: body_texture(&character.look),
+            skin: (character.look.skin, body_texture(&character.look)),
             height: bounds(&shaped.positions).1[1] - shaped.lift,
         }
     }

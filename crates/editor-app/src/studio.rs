@@ -5,7 +5,8 @@ use crate::{
     folders,
     library::Library,
     lighting::StudioLight,
-    scene::{Model, Shaper, garment_material, skin_material},
+    scene::{Model, Shaper, garment_material},
+    skin::{SkinMaps, SkinMaterial},
 };
 use bevy::{
     camera::{
@@ -34,8 +35,8 @@ const PLACE: Vec3 = Vec3::new(100.0, 0.0, 0.0);
 /// Size of one of the two views, which lie side by side in a picture.
 pub const SIZE: UVec2 = UVec2::new(256, 384);
 pub const VIEWS: [ViewPreset; 2] = [ViewPreset::Body, ViewPreset::Face];
-/// Counts up when the light changes, so that all pictures are taken again.
-const LIGHTING: u32 = 2;
+/// Counts up when light or skin changes, so that all pictures are taken again.
+const LIGHTING: u32 = 3;
 /// Until everything has certainly reached the graphics card.
 const FRAMES_TO_DRAW: u8 = 3;
 /// Decoding many at once would make the window stutter.
@@ -99,6 +100,8 @@ fn work(
     light: Res<StudioLight>,
     mut pictures: ResMut<Pictures>,
     mut meshes: ResMut<Assets<Mesh>>,
+    maps: Res<SkinMaps>,
+    mut skins: ResMut<Assets<SkinMaterial>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) -> Result {
@@ -108,7 +111,7 @@ fn work(
         if let Some(picture) = known {
             let texture = texture(contexts.ctx_mut()?, id, &picture.to_rgb8());
             pictures.ready.insert(id, Some(texture));
-        } else if pictures.job.is_none() {
+        } else if pictures.job.is_none() && maps.ready() {
             let morpher = shaper.0.clone();
             let model = async move { Model::new(&morpher, &character) };
             let step = Step::Shape(AsyncComputeTaskPool::get().spawn(model));
@@ -128,7 +131,9 @@ fn work(
                 set.extend(pose(
                     &mut commands,
                     model,
+                    &maps,
                     &mut meshes,
+                    &mut skins,
                     &mut materials,
                     &mut images,
                 ));
@@ -240,26 +245,37 @@ fn cameras(
 fn pose(
     commands: &mut Commands,
     model: Model,
+    maps: &SkinMaps,
     meshes: &mut Assets<Mesh>,
+    skins: &mut Assets<SkinMaterial>,
     materials: &mut Assets<StandardMaterial>,
     images: &mut Assets<Image>,
 ) -> Vec<Entity> {
-    let mut parts = vec![(model.body, skin_material(model.skin, images))];
+    let set = || {
+        (
+            NoFrustumCulling,
+            RenderLayers::layer(LAYER),
+            Transform::from_translation(PLACE),
+        )
+    };
+    let (skin, colors) = model.skin;
+    let skin = maps.material(skin, images.add(colors));
+    let body = (
+        set(),
+        Mesh3d(meshes.add(model.body)),
+        MeshMaterial3d(skins.add(skin)),
+    );
+    let mut parts = vec![commands.spawn(body).id()];
     for (garment, mesh, texture) in model.garments {
-        parts.push((mesh, garment_material(garment, images.add(texture))));
+        let material = garment_material(garment, images.add(texture));
+        let garment = (
+            set(),
+            Mesh3d(meshes.add(mesh)),
+            MeshMaterial3d(materials.add(material)),
+        );
+        parts.push(commands.spawn(garment).id());
     }
-    let parts = parts.into_iter().map(|(mesh, material)| {
-        commands
-            .spawn((
-                NoFrustumCulling,
-                RenderLayers::layer(LAYER),
-                Mesh3d(meshes.add(mesh)),
-                MeshMaterial3d(materials.add(material)),
-                Transform::from_translation(PLACE),
-            ))
-            .id()
-    });
-    parts.collect()
+    parts
 }
 
 /// Frees memory when the library closes and removes pictures that no figure uses

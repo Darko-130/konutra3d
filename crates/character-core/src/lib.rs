@@ -16,6 +16,7 @@ pub mod pick;
 pub mod presets;
 mod random;
 pub mod skeleton;
+pub mod skin;
 pub mod wardrobe;
 pub mod zones;
 

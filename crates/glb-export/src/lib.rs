@@ -16,6 +16,7 @@ use character_core::{
     animation::Animator,
     mesh::{BaseMesh, Part, bounds},
     skeleton::Weights,
+    skin,
     wardrobe::{HAIR_CUTOFF, TINTED, UNTINTED},
 };
 use face::{Change, Face};
@@ -60,12 +61,23 @@ fn write(
     let dressed = morpher.wardrobe().dress(morpher.base(), &character.outfit);
     let mut buffers = Buffers::default();
     let mut materials = Vec::new();
-    // Skin, eyes and mouth share one texture.
+    // Skin, eyes and mouth share one texture for their colours.
     let mut textures = vec![json!({
         "name": "body",
         "mimeType": "image/jpeg",
         "bufferView": buffers.image(&character.look.jpeg()),
     })];
+    // Pores and shine of the skin; `materials` below refers to these numbers.
+    for (name, file) in [
+        ("skin_normal", skin::relief_jpeg()),
+        ("skin_roughness", skin::gloss_jpeg()),
+    ] {
+        textures.push(json!({
+            "name": name,
+            "mimeType": "image/jpeg",
+            "bufferView": buffers.image(file),
+        }));
+    }
 
     let normals = morpher.base().normals(&figure.positions);
     let base = Surface {
@@ -82,14 +94,21 @@ fn write(
             continue;
         }
         primitives.push(base.primitive(&parts, materials.len(), &mut buffers));
-        materials.push(json!({
+        let mut material = json!({
             "name": name,
             "pbrMetallicRoughness": {
                 "baseColorTexture": { "index": 0 },
                 "metallicFactor": 0.0,
                 "roughnessFactor": if name.starts_with("eye") { 0.15 } else { 0.6 },
             },
-        }));
+        });
+        if name == "body" {
+            material["normalTexture"] = json!({ "index": 1 });
+            let surface = &mut material["pbrMetallicRoughness"];
+            surface["metallicRoughnessTexture"] = json!({ "index": 2 });
+            surface["roughnessFactor"] = json!(1.0);
+        }
+        materials.push(material);
     }
     let mut meshes = vec![json!({
         "name": name,
