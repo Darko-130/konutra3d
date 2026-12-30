@@ -6,30 +6,56 @@ use crate::Language;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Slot {
     Hair,
+    Beard,
+    Hat,
+    Glasses,
+    /// Takes the place of top and bottom.
+    Dress,
     Top,
     Bottom,
+    Socks,
     Shoes,
     Brows,
     Lashes,
 }
 
 impl Slot {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 11] = [
         Self::Hair,
+        Self::Beard,
+        Self::Hat,
+        Self::Glasses,
+        Self::Dress,
         Self::Top,
         Self::Bottom,
+        Self::Socks,
         Self::Shoes,
         Self::Brows,
         Self::Lashes,
     ];
     /// What can be taken off.
-    pub const CLOTHES: [Self; 4] = [Self::Hair, Self::Top, Self::Bottom, Self::Shoes];
+    pub const CLOTHES: [Self; 9] = [
+        Self::Hair,
+        Self::Beard,
+        Self::Hat,
+        Self::Glasses,
+        Self::Dress,
+        Self::Top,
+        Self::Bottom,
+        Self::Socks,
+        Self::Shoes,
+    ];
     /// What belongs to the look of the face.
     pub const FACE: [Self; 2] = [Self::Brows, Self::Lashes];
 
     pub fn label(self, language: Language) -> &'static str {
         let (english, german) = match self {
             Self::Hair => ("Hair", "Haare"),
+            Self::Beard => ("Beard", "Bart"),
+            Self::Hat => ("Hat", "Hut"),
+            Self::Glasses => ("Glasses", "Brille"),
+            Self::Dress => ("Dress", "Kleid"),
+            Self::Socks => ("Socks", "Socken"),
             Self::Top => ("Top", "Oberteil"),
             Self::Bottom => ("Bottom", "Unterteil"),
             Self::Shoes => ("Shoes", "Schuhe"),
@@ -43,6 +69,11 @@ impl Slot {
     pub fn id(self) -> &'static str {
         match self {
             Self::Hair => "Hair",
+            Self::Beard => "Beard",
+            Self::Hat => "Hat",
+            Self::Glasses => "Glasses",
+            Self::Dress => "Dress",
+            Self::Socks => "Socks",
             Self::Top => "Top",
             Self::Bottom => "Bottom",
             Self::Shoes => "Shoes",
@@ -53,7 +84,11 @@ impl Slot {
 
     fn default_color(self) -> [u8; 3] {
         match self {
-            Self::Hair => [92, 62, 42],
+            Self::Hair | Self::Beard => [92, 62, 42],
+            Self::Hat => [74, 72, 70],
+            Self::Glasses => [44, 40, 40],
+            Self::Dress => [150, 62, 84],
+            Self::Socks => [226, 224, 218],
             Self::Top => [84, 128, 172],
             Self::Bottom => [66, 82, 116],
             Self::Shoes => [96, 80, 70],
@@ -89,8 +124,7 @@ macro_rules! garments {
                 match self { $(Self::$name => stringify!($name)),* }
             }
 
-            /// Grey PNG that is multiplied by the chosen colour. Hair also has
-            /// transparency.
+            /// Grey PNG that is multiplied by the chosen colour.
             pub fn texture(self) -> &'static [u8] {
                 match self {
                     $(Self::$name => include_bytes!(concat!(
@@ -130,6 +164,54 @@ garments! {
     Sneakers,     Shoes,  "Sneakers",       "Sneaker";
     LeatherShoes, Shoes,  "Leather shoes",  "Lederschuhe";
     CasualShoes,  Shoes,  "Casual shoes",   "Freizeitschuhe";
+    BluntBob,     Hair,   "Blunt bob",      "Gerader Bob";
+    BobWithBangs, Hair,   "Bob with bangs", "Bob mit Pony";
+    InvertedBob,  Hair,   "Inverted bob",   "Schräger Bob";
+    StraightBangs, Hair,  "Straight with bangs", "Glatt mit Pony";
+    Wild,        Hair,   "Wild",           "Wild";
+    PoloShirt,    Top,    "Polo shirt",     "Poloshirt";
+    Sweater,      Top,    "Sweater",        "Pullover";
+    TankTop,      Top,    "Tank top",       "Trägertop";
+    HalterTop,    Top,    "Halter top",     "Neckholder-Top";
+    WoolTrousers, Bottom, "Wool trousers",  "Wollhose";
+    HaremTrousers, Bottom, "Harem trousers", "Haremshose";
+    LongSkirt,    Bottom, "Long skirt",     "Langer Rock";
+    LaceSkirt,    Bottom, "Lace skirt",     "Spitzenrock";
+    AnkleBoots,   Shoes,  "Ankle boots",    "Stiefeletten";
+    Boots,        Shoes,  "Boots",          "Stiefel";
+    BalletFlats,  Shoes,  "Ballet flats",   "Ballerinas";
+    StrapShoes,   Shoes,  "Strap shoes",    "Riemchenschuhe";
+    SummerDress,  Dress,  "Summer dress",   "Sommerkleid";
+    CocktailDress, Dress, "Cocktail dress", "Cocktailkleid";
+    HalterDress,  Dress,  "Halter dress",   "Neckholder-Kleid";
+    MidiDress,    Dress,  "Midi dress",     "Midikleid";
+    EveningGown,  Dress,  "Evening gown",   "Abendkleid";
+    PartyDress,   Dress,  "Party dress",    "Partykleid";
+    Kimono,       Dress,  "Kimono",         "Kimono";
+    VikingBeard,    Beard,  "Viking beard",   "Wikingerbart";
+    FullBeard,    Beard,  "Full beard",     "Vollbart";
+    ChinBeard,    Beard,  "Chin beard",     "Kinnbart";
+    Moustache,    Beard,  "Moustache",      "Schnurrbart";
+    CurledMoustache, Beard, "Curled moustache", "Gezwirbelter Schnurrbart";
+    BaseballCap,  Hat,    "Baseball cap",   "Baseballkappe";
+    FlatCap,      Hat,    "Flat cap",       "Schiebermütze";
+    PatrolCap,    Hat,    "Patrol cap",     "Feldmütze";
+    KnittedHat,   Hat,    "Knitted hat",    "Strickmütze";
+    BrimmedHat,   Hat,    "Brimmed hat",    "Hut mit Krempe";
+    BowlerHat,    Hat,    "Bowler hat",     "Melone";
+    TopHat,       Hat,    "Top hat",        "Zylinder";
+    Cloche,       Hat,    "Cloche",         "Glockenhut";
+    SantaHat,     Hat,    "Santa hat",      "Weihnachtsmütze";
+    Rectangular,  Glasses, "Rectangular",   "Rechteckig";
+    Angular,      Glasses, "Angular",       "Eckig";
+    ThickRim,     Glasses, "Thick rim",     "Dicker Rand";
+    RoundSunglasses, Glasses, "Round sunglasses", "Runde Sonnenbrille";
+    Sunglasses,   Glasses, "Sunglasses",    "Sonnenbrille";
+    SportGlasses, Glasses, "Sports sunglasses", "Sportsonnenbrille";
+    AnkleSocks,   Socks,  "Ankle socks",    "Kurze Socken";
+    KneeSocks,    Socks,  "Knee socks",     "Kniestrümpfe";
+    FrillSocks,   Socks,  "Frill socks",    "Rüschensocken";
+    LegWarmers,   Socks,  "Leg warmers",    "Stulpen";
     NaturalBrows,      Brows,  "Natural",       "Natürlich";
     StrongBrows,       Brows,  "Strong",        "Kräftig";
     AngledBrows,       Brows,  "Angled",        "Geschwungen";
@@ -145,6 +227,49 @@ garments! {
     LightLashes,       Lashes, "Light",         "Zart";
     FullLashes,        Lashes, "Full",          "Voll";
     DramaticLashes,    Lashes, "Dramatic",      "Auffällig";
+}
+
+impl Garment {
+    /// Whether the texture has holes or strands.
+    pub fn has_transparency(self) -> bool {
+        // The colour type in the header of the PNG.
+        matches!(self.texture()[25], 4 | 6)
+    }
+
+    /// A skirt or dress, below which the legs move freely.
+    pub fn is_skirt(self) -> bool {
+        self.slot() == Slot::Dress
+            || matches!(self, Self::Skirt | Self::LongSkirt | Self::LaceSkirt)
+    }
+
+    /// Author and page number at the MakeHuman community, if the licence asks for
+    /// them (CC BY). All others are CC0.
+    fn author(self) -> Option<(&'static str, &'static str)> {
+        Some(match self {
+            Self::FullBeard => ("Elvaerwyn", "2611"),
+            Self::CurledMoustache => ("culturalibre", "2872"),
+            Self::FlatCap => ("Elvaerwyn", "1814"),
+            Self::PatrolCap => ("Mindfront", "841"),
+            Self::KnittedHat => ("Mindfront", "745"),
+            Self::BrimmedHat => ("Mindfront", "337"),
+            Self::BowlerHat => ("culturalibre", "3089"),
+            Self::TopHat => ("Elvaerwyn", "1360"),
+            Self::Sunglasses => ("punkduck", "427"),
+            Self::SportGlasses => ("punkduck", "695"),
+            _ => return None,
+        })
+    }
+
+    /// What has to be mentioned wherever this garment is used.
+    pub fn credit(self) -> Option<String> {
+        let (author, page) = self.author()?;
+        let (slot, name) = (self.slot(), self.label(Language::English));
+        Some(format!(
+            "{} “{name}” by {author}, http://www.makehumancommunity.org/node/{page}, \
+             CC BY, adapted",
+            slot.label(Language::English)
+        ))
+    }
 }
 
 /// What a figure wears. Colours stay when a garment is changed or taken off.
@@ -173,7 +298,16 @@ impl Outfit {
         self.garments[slot as usize]
     }
 
+    /// A dress takes off top and bottom, and the other way round.
     pub fn wear(&mut self, garment: Garment) {
+        match garment.slot() {
+            Slot::Dress => {
+                self.take_off(Slot::Top);
+                self.take_off(Slot::Bottom);
+            }
+            Slot::Top | Slot::Bottom => self.take_off(Slot::Dress),
+            _ => {}
+        }
         self.garments[garment.slot() as usize] = Some(garment);
     }
 
@@ -185,11 +319,15 @@ impl Outfit {
         self.colors[slot as usize]
     }
 
+    /// A beard keeps the colour of the hair until it gets one of its own.
     pub fn set_color(&mut self, slot: Slot, color: [u8; 3]) {
+        if slot == Slot::Hair && self.color(Slot::Beard) == self.color(Slot::Hair) {
+            self.colors[Slot::Beard as usize] = color;
+        }
         self.colors[slot as usize] = color;
     }
 
-    /// Without hair, clothes and shoes.
+    /// Without everything that can be taken off.
     pub fn undressed(mut self) -> Self {
         for slot in Slot::CLOTHES {
             self.take_off(slot);
@@ -202,10 +340,51 @@ impl Outfit {
         self.garments.into_iter().flatten()
     }
 
-    /// Whether there are hair, clothes or shoes.
+    /// Whether there is something to take off.
     pub fn is_dressed(&self) -> bool {
         Slot::CLOTHES
             .into_iter()
             .any(|slot| self.get(slot).is_some())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dress_replaces_top_and_bottom() {
+        let mut outfit = Outfit::default();
+        outfit.wear(Garment::Shirt);
+        outfit.wear(Garment::Jeans);
+        outfit.wear(Garment::SummerDress);
+        assert_eq!([Slot::Top, Slot::Bottom].map(|s| outfit.get(s)), [None; 2]);
+        outfit.wear(Garment::Jeans);
+        assert_eq!(outfit.get(Slot::Dress), None);
+    }
+
+    #[test]
+    fn a_beard_follows_the_hair_until_it_has_its_own_colour() {
+        let mut outfit = Outfit::default();
+        outfit.set_color(Slot::Hair, [1, 2, 3]);
+        assert_eq!(outfit.color(Slot::Beard), [1, 2, 3]);
+        outfit.set_color(Slot::Beard, [9, 9, 9]);
+        outfit.set_color(Slot::Hair, [4, 5, 6]);
+        assert_eq!(outfit.color(Slot::Beard), [9, 9, 9]);
+    }
+
+    #[test]
+    fn authors_are_named_where_the_licence_asks_for_it() {
+        let table = include_str!("../../../assets/licenses/MakeHuman-clothes.md");
+        for garment in Garment::ALL {
+            let start = format!("| `{}` |", garment.id());
+            let row = table.lines().find(|line| line.starts_with(&start));
+            let asked = row.is_some_and(|row| row.contains("| CC BY |"));
+            assert_eq!(garment.credit().is_some(), asked, "{garment:?}");
+            if let Some((author, page)) = garment.author() {
+                let row = row.unwrap();
+                assert!(row.contains(author) && row.contains(&format!("node/{page}>")));
+            }
+        }
     }
 }

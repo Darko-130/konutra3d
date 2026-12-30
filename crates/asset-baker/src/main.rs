@@ -38,7 +38,7 @@ fn bake(source: &Path, garments: &Path, output: &Path) -> Result<String, String>
         &read(&data.join("rigs/default_weights.mhw"))?,
         &obj,
     )?;
-    let (mut wardrobe, helpers) = garment::parse(&read(garments)?, &obj, &influences)?;
+    let (mut wardrobe, helpers) = garment::parse(&read(garments)?, &obj, &influences, &skeleton)?;
     let mut targets = Vec::new();
     for binding in morph::bindings() {
         let name = &binding.target;
@@ -56,7 +56,7 @@ fn bake(source: &Path, garments: &Path, output: &Path) -> Result<String, String>
         .prepare(mesh, skeleton.bones.len())
         .map_err(|e| e.to_string())?;
     for (garment, id) in wardrobe.garments.iter_mut().zip(Garment::ALL) {
-        if Slot::FACE.contains(&id.slot()) {
+        if Slot::FACE.contains(&id.slot()) || matches!(id.slot(), Slot::Beard | Slot::Glasses) {
             continue;
         }
         let path = output.join("garments").join(format!("{}.png", id.id()));
@@ -64,7 +64,7 @@ fn bake(source: &Path, garments: &Path, output: &Path) -> Result<String, String>
             .then(|| image::open(&path).map(|image| image.to_luma_alpha8()))
             .transpose()
             .map_err(|e| format!("{}: {e}", path.display()))?;
-        cover::cover(garment, mesh, hair.as_ref());
+        cover::cover(garment, *id, mesh, hair.as_ref());
     }
     let mesh_bytes = asset::encode(mesh);
     let target_bytes = asset::encode_targets(&targets);

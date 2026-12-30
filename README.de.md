@@ -3,7 +3,7 @@
 *[English](README.md)*
 
 Desktop-App für Linux (Wayland und X11), mit der sich menschliche 3D-Charaktere
-formen lassen. Stand: **Meilenstein 10** –
+formen lassen. Stand: **Meilenstein 11** –
 Regler für Körper und Gesicht, direktes Formen mit der Maus, Haut und Augen, Haare und Kleidung, Vorlagen,
 Zufallsfiguren, Bewegungen, Undo, Speichern, Laden und GLB-Export mit Skelett.
 Die Oberfläche gibt es auf Englisch und Deutsch.
@@ -172,14 +172,33 @@ skaliert; [Links](assets/licenses/MakeHuman-look.md).*
 
 ## Haare und Kleidung
 
-Der Reiter „Kleidung“ bietet 10 Frisuren, 8 Oberteile, 6 Unterteile und 3 Paar
-Schuhe. Alles lässt sich kombinieren und beliebig einfärben. Hemden unter Jacken
-bleiben weiß. Vorlagen ändern den Körper und behalten die Kleidung.
+![Sechs Figuren in Kleidern](docs/dresses.jpg)
+
+![Hüte, Brillen und Bärte](docs/accessories.jpg)
+
+*In diesem Bild unter CC BY: „Vollbart“, „Zylinder“ und „Schiebermütze“ von
+Elvaerwyn, „Gezwirbelter Schnurrbart“ und „Melone“ von culturalibre, „Hut mit
+Krempe“ und „Strickmütze“ von Mindfront sowie „Sonnenbrille“ von punkduck,
+angepasst; [Links](assets/licenses/MakeHuman-clothes.md).*
+
+Der Reiter „Kleidung“ bietet 15 Frisuren, 5 Bärte, 9 Hüte, 6 Brillen, 7 Kleider,
+12 Oberteile, 10 Unterteile, 4 Arten Socken und 7 Paar Schuhe. Alles lässt sich
+kombinieren und beliebig einfärben. Nur ein Kleid und Ober- oder Unterteil ersetzen
+einander. Ein Bart hat die Farbe der Haare, bis er eine eigene bekommt. Hüte
+drücken die Haare darunter flach. Hemden unter Jacken und der Rand der
+Weihnachtsmütze bleiben weiß, Sonnenbrillen bleiben dunkel. Vorlagen ändern den
+Körper und behalten die Kleidung.
+
+**10 der Kleidungsstücke stehen unter CC BY**: zwei Bärte, sechs Hüte und zwei
+Sonnenbrillen. Wie bei den Augen muss die Urheber nennen, wer eine Figur damit
+veröffentlicht. Der Editor zeigt, wer zu nennen ist, und Exporte enthalten dieselben
+Zeilen im Feld `copyright`.
 
 Die Kleidung folgt jeder Körperform und Bewegung. Verdeckte Haut wird
 weggelassen, und die Kleidung weicht aus, wo der Körper sonst durchstechen würde.
 Es ist kein simulierter Stoff: Bei weiten Bewegungen, etwa beim Rennen im Rock,
-kann am Saum noch ein Bein durchscheinen.
+kann am Saum noch ein Bein durchscheinen, Hände können weite Kleider berühren, und
+Schuhspitzen können durch ein bodenlanges Kleid ragen.
 
 Beide Exporte enthalten die Kleidung als eigene Objekte am selben Skelett, jeweils
 mit eigenem Material und einer grauen Textur, die mit der gewählten Farbe
@@ -304,8 +323,9 @@ nur zum Anpassen der Kleidung; Kinder- und Genital-Targets entfallen. Welche Tar
 benutzt werden, steht in `crates/character-core/src/morph.rs`. 
 
 Haare, Kleidung und Schuhe (`assets/wardrobe.bin`, `assets/garments/`) stammen aus
-MakeHuman 1.1.1. In den Dateien von 2016 steht noch die AGPL; inzwischen hat
-MakeHuman sie unter CC0 1.0 freigegeben. Einzelheiten stehen in
+MakeHuman 1.1.1 und aus Paketen der MakeHuman-Community. In den Dateien von
+MakeHuman 1.1.1 aus dem Jahr 2016 steht noch die AGPL; inzwischen hat MakeHuman
+sie unter CC0 1.0 freigegeben. Urheber, Lizenzen und Einzelheiten stehen in
 `assets/licenses/MakeHuman-clothes.md`.
 
 Haut und Augen (`assets/look/`) stammen aus den Paketen `skins01` und
@@ -319,9 +339,11 @@ git clone https://github.com/makehumancommunity/makehuman.git
 git -C makehuman checkout a8bc2d54ff0ac92e78ff71431b1023eda42bf482
 curl -O http://archive.ubuntu.com/ubuntu/pool/universe/m/makehuman/makehuman-data_1.1.1-1_all.deb
 dpkg-deb -x makehuman-data_1.1.1-1_all.deb kleidung
-# Braucht numpy und Pillow.
+# Vorher die Pakete bodyparts05, bodyparts06, dress01, glasses01, glasses02,
+# hair01, hats01, hats03, pants01, shirts01, shoes01, skirts01 und underwear04 in
+# je einen Ordner innerhalb von `packs` entpacken. Braucht numpy und Pillow.
 python3 crates/asset-baker/garments.py kleidung/usr/share/makehuman/data \
-    makehuman/makehuman/data/3dobjs/base.obj . assets/garments
+    makehuman/makehuman/data/3dobjs/base.obj . assets/garments packs
 cargo run --release -p asset-baker -- makehuman garments.json assets
 # Vorher die vier Pakete in je einen Ordner entpacken.
 python3 crates/asset-baker/look.py makehuman/makehuman/data/3dobjs/base.obj \

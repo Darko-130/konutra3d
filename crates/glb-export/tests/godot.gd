@@ -15,7 +15,7 @@ func _init() -> void:
 			mesh = garment
 			outside.push_front(garment)
 			continue
-		if garment.name == "Sneakers":
+		if garment.name in ["Sneakers", "Boots", "KneeSocks", "TopHat"]:
 			outside.append(garment)
 		var texture := material.albedo_texture
 		garments[garment.name] = {
@@ -92,7 +92,7 @@ func pose(skeleton: Skeleton3D, animation: Animation, time: float) -> void:
 				skeleton.set_bone_pose_position(bone, position * skeleton.motion_scale)
 
 
-# Heel and toes are those of the body, or of the shoes if they cover the feet.
+# Heel and toes are those of the body, or of what covers the feet.
 func measure_all(skeleton: Skeleton3D, meshes: Array[MeshInstance3D]) -> Dictionary:
 	var result := measure(skeleton, meshes[0])
 	for mesh in meshes.slice(1):

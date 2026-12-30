@@ -352,9 +352,9 @@ fn garment_material(garment: Garment, images: &mut Assets<Image>) -> StandardMat
     StandardMaterial {
         base_color_texture: Some(images.add(texture.expect("covered by tests: valid PNG"))),
         alpha_mode: match garment.slot() {
-            Slot::Hair => AlphaMode::Mask(HAIR_CUTOFF),
             Slot::Brows | Slot::Lashes => AlphaMode::Blend,
-            Slot::Top | Slot::Bottom | Slot::Shoes => AlphaMode::Opaque,
+            _ if garment.has_transparency() => AlphaMode::Mask(HAIR_CUTOFF),
+            _ => AlphaMode::Opaque,
         },
         double_sided: true,
         cull_mode: None,

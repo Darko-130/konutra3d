@@ -200,6 +200,8 @@ fn side_panel(
                                 visible.clothes = true;
                             }
                             take_off_button(ui, lang, &mut edited.outfit);
+                            let worn = edited.outfit.worn();
+                            credits(ui, lang, worn.filter_map(Garment::credit).collect());
                         }
                         Tab::Look => {
                             look_controls(ui, lang, &mut edited);
@@ -361,7 +363,7 @@ fn templates(ui: &mut egui::Ui, lang: Language, figure: &mut ResMut<Figure>) {
                     .button(lang.pick("Clothes only", "Nur Kleidung"))
                     .clicked()
                 {
-                    figure.0.outfit.randomize(seed());
+                    figure.0.randomize_outfit(seed());
                 }
             },
         );
@@ -588,6 +590,21 @@ fn tabs(ui: &mut egui::Ui, lang: Language, tab: &mut Tab, orbit: &mut OrbitCamer
     });
 }
 
+/// Who has to be named when the figure is published.
+fn credits(ui: &mut egui::Ui, lang: Language, credits: Vec<String>) {
+    if credits.is_empty() {
+        return;
+    }
+    ui.add_space(4.0);
+    ui.weak(lang.pick(
+        "Please name the author when you publish the figure:",
+        "Bitte beim Veröffentlichen der Figur den Urheber nennen:",
+    ));
+    for credit in credits {
+        ui.weak(credit);
+    }
+}
+
 /// Skin, lips, eyes, eyebrows and eyelashes.
 fn look_controls(ui: &mut egui::Ui, lang: Language, character: &mut Character) {
     let look = &mut character.look;
@@ -645,14 +662,7 @@ fn look_controls(ui: &mut egui::Ui, lang: Language, character: &mut Character) {
             }
             ui.end_row();
         });
-    if let Some(credit) = look.eyes.credit() {
-        let hint = lang.pick(
-            "Please name the author when you publish the figure:",
-            "Bitte beim Veröffentlichen der Figur den Urheber nennen:",
-        );
-        ui.weak(hint);
-        ui.weak(credit);
-    }
+    credits(ui, lang, look.eyes.credit().into_iter().collect());
     slots(ui, lang, &mut character.outfit, &Slot::FACE);
 }
 

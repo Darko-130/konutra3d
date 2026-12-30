@@ -560,7 +560,8 @@ impl Morpher {
             normals,
             lift: 0.0,
         };
-        if let Some(shoes) = character.outfit.get(Slot::Shoes) {
+        let below = [Slot::Shoes, Slot::Socks].map(|slot| character.outfit.get(slot));
+        if let Some(shoes) = below[0].or(below[1]) {
             let lift = -lowest(&self.wardrobe.get(shoes).fit(&figure));
             for points in [
                 &mut figure.positions,

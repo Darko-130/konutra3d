@@ -125,12 +125,12 @@ fn write(
                 },
             });
             match garment.slot() {
-                Slot::Hair => {
+                Slot::Brows | Slot::Lashes => material["alphaMode"] = json!("BLEND"),
+                _ if garment.has_transparency() => {
                     material["alphaMode"] = json!("MASK");
                     material["alphaCutoff"] = json!(HAIR_CUTOFF);
                 }
-                Slot::Brows | Slot::Lashes => material["alphaMode"] = json!("BLEND"),
-                Slot::Top | Slot::Bottom | Slot::Shoes => {}
+                _ => {}
             }
             materials.push(material);
         }
@@ -224,8 +224,9 @@ fn write(
         "bufferViews": buffers.views,
         "buffers": [{ "byteLength": buffers.bytes.len() }],
     });
-    if let Some(credit) = character.look.eyes.credit() {
-        document["asset"]["copyright"] = json!(credit);
+    let credits = character.credits();
+    if !credits.is_empty() {
+        document["asset"]["copyright"] = json!(credits.join("; "));
     }
     container(document.to_string().into_bytes(), buffers.bytes)
 }

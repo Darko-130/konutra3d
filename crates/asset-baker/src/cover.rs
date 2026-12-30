@@ -1,6 +1,6 @@
 //! Finds out which skin lies below a garment, so that it cannot poke through.
 
-use character_core::{BaseMesh, Garment, mesh::bounds, wardrobe::GarmentMesh};
+use character_core::{BaseMesh, Garment, Slot, mesh::bounds, wardrobe::GarmentMesh};
 use image::GrayAlphaImage;
 
 /// How far a garment may be away from the skin that it covers, in metres.
@@ -20,10 +20,20 @@ const CLEARANCE: f32 = 0.007;
 const HAIR_CLEARANCE: f32 = 0.006;
 /// How far the skin may give way at most.
 const MAX_TUCK: f32 = 0.016;
+/// Skirts only hide skin between the feet and the crotch, and this far from the
+/// middle.
+const FEET: f32 = 0.12;
+const CROTCH: f32 = 0.52;
+const LEGS: f32 = 0.25;
 
 /// Sets `tucks` and replaces the preliminary `hides`. The garment has to be fitted to the base figure.
 /// With a hair texture, only its opaque areas cover something.
-pub fn cover(garment: &mut GarmentMesh, base: &BaseMesh, hair: Option<&GrayAlphaImage>) {
+pub fn cover(
+    garment: &mut GarmentMesh,
+    id: Garment,
+    base: &BaseMesh,
+    hair: Option<&GrayAlphaImage>,
+) {
     let normals = base.normals(&base.positions);
     let surface = Surface::new(&garment.mesh, hair);
     let mut skin = vec![false; base.positions.len()];
@@ -49,9 +59,16 @@ pub fn cover(garment: &mut GarmentMesh, base: &BaseMesh, hair: Option<&GrayAlpha
         })
         .collect();
 
-    if garment.name == Garment::Skirt.id() {
-        // Legs move freely below a skirt, so the inner thighs go as well.
-        let (low, high) = bounds(&garment.mesh.positions);
+    if id.is_skirt() {
+        // Legs move freely below a skirt, so the inner thighs go as well, but not
+        // hands beside it or feet below it.
+        let (mut low, mut high) = bounds(&garment.mesh.positions);
+        let height = bounds(&base.positions).1[1] - bounds(&base.positions).0[1];
+        let ground = bounds(&base.positions).0[1];
+        low[0] = low[0].max(-LEGS);
+        low[1] = highest_hem(&garment.mesh.positions).max(ground + FEET);
+        high[0] = high[0].min(LEGS);
+        high[1] = high[1].min(ground + CROTCH * height);
         for ((gap, p), &skin) in gaps.iter_mut().zip(&base.positions).zip(&skin) {
             let inside = (0..3).all(|axis| (low[axis]..high[axis]).contains(&p[axis]));
             if skin && inside && gap.is_none() {
@@ -59,7 +76,9 @@ pub fn cover(garment: &mut GarmentMesh, base: &BaseMesh, hair: Option<&GrayAlpha
             }
         }
     }
-    if hair.is_none() {
+    // These have openings on purpose.
+    let openings = matches!(id, Garment::TankTop | Garment::PartyDress);
+    if hair.is_none() && !openings {
         fill_islands(base, &skin, &mut gaps);
     }
     let from_border = distances(base, &gaps);
@@ -67,9 +86,14 @@ pub fn cover(garment: &mut GarmentMesh, base: &BaseMesh, hair: Option<&GrayAlpha
         Some(_) => (HAIR_CLEARANCE, 0.4),
         None => (CLEARANCE, 0.8),
     };
-    let hidden_from = match garment.name == Garment::Skirt.id() {
+    let hidden_from = match id.is_skirt() {
         true => SKIRT_BORDER,
         false => BORDER,
+    };
+    // Ears have to fit below a hat.
+    let most = match id.slot() {
+        Slot::Hat => 2.0 * MAX_TUCK,
+        _ => MAX_TUCK,
     };
     garment.hides.clear();
     garment.tucks.clear();
@@ -80,11 +104,24 @@ pub fn cover(garment: &mut GarmentMesh, base: &BaseMesh, hair: Option<&GrayAlpha
         if hair.is_none() && border > hidden_from {
             garment.hides.push(i as u16);
         }
-        let amount = (clearance - gap).min(border * slope).min(MAX_TUCK);
+        let amount = (clearance - gap).min(border * slope).min(most);
         if amount > 0.0005 {
             garment.tucks.push((i as u16, amount));
         }
     }
+}
+
+/// Where the hem of a skirt is highest, seen from all sides.
+fn highest_hem(positions: &[[f32; 3]]) -> f32 {
+    const SIDES: usize = 24;
+    let mut hems = [f32::INFINITY; SIDES];
+    for [x, y, z] in positions {
+        let side = (x.atan2(*z) / std::f32::consts::TAU + 0.5) * SIDES as f32;
+        let hem = &mut hems[side as usize % SIDES];
+        *hem = hem.min(*y);
+    }
+    let hems = hems.into_iter().filter(|hem| hem.is_finite());
+    hems.fold(f32::NEG_INFINITY, f32::max)
 }
 
 /// Positions of the skin's triangles.

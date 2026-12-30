@@ -6,7 +6,7 @@
 //! Paired body parts (arms, legs, eyes, cheeks, ears) have a value per side.
 //! For all other sliders both values are always equal.
 
-use crate::{Language, Look, Outfit};
+use crate::{Garment, Language, Look, Outfit};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Region {
@@ -219,6 +219,16 @@ pub struct Character {
     values: [[f32; 2]; Param::ALL.len()],
     pub outfit: Outfit,
     pub look: Look,
+}
+
+impl Character {
+    /// Everybody who has to be named when the figure is published (CC BY).
+    pub fn credits(&self) -> Vec<String> {
+        let eyes = self.look.eyes.credit();
+        eyes.into_iter()
+            .chain(self.outfit.worn().filter_map(Garment::credit))
+            .collect()
+    }
 }
 
 impl Default for Character {

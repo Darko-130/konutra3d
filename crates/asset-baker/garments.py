@@ -1,6 +1,7 @@
 """Prepares MakeHuman's clothes and hair for `asset-baker`.
 
 Usage: garments.py <MakeHuman data folder> <base.obj> <work folder> <texture folder>
+                   <folder with the unpacked asset packs>
 
 Splits the suits into single garments and derives neutral grey textures that can
 be tinted. Writes `garments.json` to the work folder and one PNG per garment to
@@ -16,7 +17,10 @@ from PIL import Image, ImageDraw, ImageFilter
 
 # Name, folder, pieces of the suit (sorted by size), where the shading comes
 # from, and texture size. "shade" uses the folds only and leaves out prints,
-# "strands" is hair that needs no light or dark spots.
+# "strands" is hair that needs no light or dark spots, "plain" has no shading,
+# "lace" keeps holes, "clear" and "dark" are the lenses of glasses. "white" keeps
+# bright areas white. The socks inside of shoes are left out.
+# Folders that start with "pack:" are in the asset packs.
 GARMENTS = [
     ("ShortHair", "hair/short02", None, "hair", 512),
     ("Tousled", "hair/short01", None, "hair", 512),
@@ -42,9 +46,57 @@ GARMENTS = [
     ("SuitTrousers", "clothes/male_elegantsuit01", [1], "photo", 512),
     ("Shorts", "clothes/female_casualsuit02", [0, 2], "photo", 512),
     ("Skirt", "clothes/female_elegantsuit01", [1], "photo", 512),
-    ("Sneakers", "clothes/shoes02", None, "photo", 512),
-    ("LeatherShoes", "clothes/shoes01", None, "photo", 512),
-    ("CasualShoes", "clothes/shoes03", None, "photo", 512),
+    ("Sneakers", "clothes/shoes02", [0, 1], "photo", 512),
+    ("LeatherShoes", "clothes/shoes01", [0, 1], "photo", 512),
+    ("CasualShoes", "clothes/shoes03", [0, 1, *range(4, 12)], "photo", 512),
+    ("BluntBob", "pack:hair01/toigo_blunt_bob", None, "hair", 512),
+    ("BobWithBangs", "pack:hair01/toigo_blunt_bob_with_bangs", None, "hair", 512),
+    ("InvertedBob", "pack:hair01/toigo_inverted_bob", None, "hair", 512),
+    ("StraightBangs", "pack:hair01/cortu_straight_bangs", None, "hair", 512),
+    ("Wild", "pack:hair01/culturalibre_hair_05", None, "hair", 512),
+    ("PoloShirt", "pack:shirts01/namuhekam_male_polo_shirt", None, "shade", 512),
+    ("Sweater", "pack:shirts01/toigo_fisherman_sweater", None, "photo", 512),
+    ("TankTop", "pack:shirts01/toigo_keyhole_tank_top", None, "plain", 512),
+    ("HalterTop", "pack:shirts01/toigo_turtleneck_halter_top", None, "photo", 512),
+    ("WoolTrousers", "pack:pants01/toigo_wool_pants", None, "photo", 512),
+    ("HaremTrousers", "pack:pants01/toigo_harem_pants", None, "photo", 512),
+    ("LongSkirt", "pack:skirts01/toigo_long_full_skirt", None, "plain", 512),
+    ("LaceSkirt", "pack:skirts01/toigo_skirt_with_lace_ruffle", None, "lace", 512),
+    ("AnkleBoots", "pack:shoes01/toigo_ankle_boots_male", None, "photo", 512),
+    ("Boots", "pack:shoes01/culturalibre_hero_boots_2", None, "photo", 512),
+    ("BalletFlats", "pack:shoes01/toigo_ballet_flats", None, "photo", 512),
+    ("StrapShoes", "pack:shoes01/toigo_mj_cloth_shoes", None, "photo", 512),
+    ("SummerDress", "pack:dress01/toigo_camisole_dress_with_full_skirt", None, "plain", 512),
+    ("CocktailDress", "pack:dress01/toigo_bodice_dress_with_lace_ruffle_skirt", None, "lace", 512),
+    ("HalterDress", "pack:dress01/toigo_halter_dress_knee_length", None, "photo", 512),
+    ("MidiDress", "pack:dress01/toigo_halter_dress_midi", None, "photo", 512),
+    ("EveningGown", "pack:dress01/toigo_halter_dress_with_fluted_skirt", None, "plain", 512),
+    ("PartyDress", "pack:dress01/toigo_cut_out_dress", None, "photo", 512),
+    ("Kimono", "pack:dress01/mindfront_kimono", None, "photo", 512),
+    ("VikingBeard", "pack:bodyparts05/rehmanpolanski_beard_viking", None, "strands", 512),
+    ("FullBeard", "pack:bodyparts06/elvs_scruffy_beard1", None, "strands", 512),
+    ("ChinBeard", "pack:bodyparts05/culturalibre_faun_beard", None, "strands", 512),
+    ("Moustache", "pack:bodyparts05/rehmanpolanski_moustache_viking", None, "strands", 512),
+    ("CurledMoustache", "pack:bodyparts06/culturalibre_dal_moustache", None, "strands", 512),
+    ("BaseballCap", "pack:hats01/toigo_maga_hat", None, "plain", 512),
+    ("FlatCap", "pack:hats03/elvs_male_flat_cap1", None, "photo", 512),
+    ("PatrolCap", "pack:hats03/mindfront_patrol_cap", None, "photo", 512),
+    ("KnittedHat", "pack:hats03/mindfront_knitted_hat_01", None, "photo", 512),
+    ("BrimmedHat", "pack:hats03/mindfront_fishing_hat_01", None, "photo", 512),
+    ("BowlerHat", "pack:hats03/culturalibre_cl_bowler_hat", None, "photo", 512),
+    ("TopHat", "pack:hats03/elvs_tophat1", None, "photo", 512),
+    ("Cloche", "pack:hats01/aethelraed_unraed_cloche_hat", None, "photo", 512),
+    ("SantaHat", "pack:hats01/joepal_xmas_cap", None, "white", 512),
+    ("Rectangular", "pack:glasses01/spamrakuen_sagerfrogs_glasses_02", None, "clear", 512),
+    ("Angular", "pack:glasses01/spamrakuen_sagerfrogs_glasses_01", None, "clear", 512),
+    ("ThickRim", "pack:glasses01/spamrakuen_tbm_glasses_frames_01", None, "clear", 512),
+    ("RoundSunglasses", "pack:glasses01/toigo_round_glasses_leopard", None, "dark", 512),
+    ("Sunglasses", "pack:glasses02/punkduck_glasses_modern_form", None, "dark", 512),
+    ("SportGlasses", "pack:glasses02/punkduck_sport-sunglasses", None, "dark", 512),
+    ("AnkleSocks", "pack:underwear04/joepal_crude_low_socks", None, "plain", 512),
+    ("KneeSocks", "pack:underwear04/joepal_crude_high_socks", None, "plain", 512),
+    ("FrillSocks", "pack:underwear04/toigo_lace_frill_socks", None, "lace", 512),
+    ("LegWarmers", "pack:underwear04/toigo_leg_warmer_socks", None, "photo", 512),
     ("NaturalBrows", "eyebrows/eyebrow001", None, "strands", 512),
     ("StrongBrows", "eyebrows/eyebrow002", None, "strands", 512),
     ("AngledBrows", "eyebrows/eyebrow003", None, "strands", 512),
@@ -76,6 +128,10 @@ def read_mhclo(path):
             continue
         if words[0] in ("x_scale", "y_scale", "z_scale"):
             spans[words[0][0]] = (int(words[1]), int(words[2]), float(words[3]))
+        elif words[0] in ("l_shear_x", "l_shear_y", "l_shear_z"):
+            # The right side mirrors it, so only the length matters.
+            low, high = float(words[3]), float(words[4])
+            spans[words[0][-1]] = (int(words[1]), int(words[2]), abs(low - high))
         elif words[0] == "obj_file":
             obj = words[1]
         elif words[0] in ("verts", "delete_verts"):
@@ -97,6 +153,27 @@ def read_mhclo(path):
                 hidden += range(first, last + 1)
                 i += 1
     return obj, spans, fits, hidden
+
+
+def read_obj(path):
+    """Faces, corners and texture coordinates like in MakeHuman's own files, where
+    triangles repeat their first corner."""
+    uvs, faces, corners = [], [], []
+    for line in path.read_text(errors="replace").splitlines():
+        words = line.split()
+        if not words:
+            continue
+        if words[0] == "vt":
+            uvs.append([float(words[1]), float(words[2])])
+        elif words[0] == "f":
+            ids = [[int(x or 1) - 1 for x in (word + "/1").split("/")[:2]] for word in words[1:]]
+            while len(ids) >= 3:
+                part = ids[:4]
+                part += [part[0]] * (4 - len(part))
+                faces.append([point for point, _ in part])
+                corners.append([uv for _, uv in part])
+                ids = ids[:1] + ids[3:]
+    return np.array(faces), np.array(corners), np.array(uvs or [[0.0, 0.0]])
 
 
 def pieces(count, faces):
@@ -143,15 +220,25 @@ def folds(folder, size):
 
 
 def picture_of(folder):
-    return next(folder.glob("*diffuse.png"), folder / f"{folder.name}.png")
+    for path in folder.glob("*diffuse.png"):
+        return path
+    for path in folder.glob("*.mhmat"):
+        for line in path.read_text(errors="replace").splitlines():
+            if line.lower().startswith("diffusetexture"):
+                picture = folder / Path(line.split(None, 1)[1].strip()).name
+                if picture.exists():
+                    return picture
+    return folder / f"{folder.name}.png"
 
 
-def texture(name, folder, kind, box, size, used):
+def texture(name, folder, kind, box, size, used, lens):
     source = 2048
     crop = tuple(round(x * source) for x in box)
     if kind == "shade":
         image = Image.fromarray(folds(folder, source))
         alpha = None
+    elif kind == "plain":
+        return Image.new("L", (size, size), 255)
     else:
         picture = Image.open(picture_of(folder))
         picture = picture.convert("RGBA").resize((source, source), Image.LANCZOS)
@@ -168,9 +255,12 @@ def texture(name, folder, kind, box, size, used):
     high = max(np.percentile(values[mask], 90), 0.01)
     middle = float(np.median(values[mask])) / high
     values = np.clip(values / high, 0.0, 1.0)
-    if kind == "photo" and middle < 0.75:
+    if kind not in ("shade", "hair", "strands") and middle < 0.75:
         # Strong contrasts would let any colour look dirty.
         values = values ** (np.log(0.75) / np.log(max(middle, 0.05)))
+    if name in ("Sweater", "Boots", "AnkleBoots", "BrimmedHat"):
+        # The surroundings of the seams are black.
+        values = np.maximum(values, 0.6 * np.median(values[mask]))
     if name == "SuitTrousers":
         # The jacket's shadow is painted on.
         values = np.maximum(values, 0.85 * np.median(values[mask]))
@@ -182,6 +272,11 @@ def texture(name, folder, kind, box, size, used):
         photo = np.asarray(image.crop(crop).resize((size, size), Image.LANCZOS))
         values = np.where(shirt, np.clip(photo / 0.85, 0.0, 1.0), values)
         used = used | shirt
+    if kind == "dark":
+        values = np.where(lens, 0.07, values)
+        used = used | lens
+    if kind == "white":
+        used = used | lens
     # Only the surroundings of the garment are needed, against seams.
     near = np.asarray(Image.fromarray(used).convert("L").filter(ImageFilter.MaxFilter(9))) > 0
     values = np.where(near, values, np.median(values[mask]))
@@ -191,23 +286,31 @@ def texture(name, folder, kind, box, size, used):
         # Transparent areas take on the colour of the strands next to them.
         values = np.where(mask, values, np.median(values[mask]))
     result = Image.fromarray((values * 255).round().astype(np.uint8))
-    if kind in ("hair", "strands"):
+    if kind == "lace":
+        strength = np.asarray(alpha.crop(crop).resize((size, size), Image.LANCZOS))
+    if kind in ("hair", "strands", "lace"):
         result = Image.merge("LA", (result, Image.fromarray(strength)))
     return result
 
 
 def main():
-    data, base, work, textures = map(Path, sys.argv[1:5])
+    data, base, work, textures, packs = map(Path, sys.argv[1:6])
     points = np.array(
         [line.split()[1:4] for line in base.read_text().splitlines() if line.startswith("v ")],
         dtype=np.float64,
     )
     garments = []
     for name, folder, chosen, kind, size in GARMENTS:
-        folder = data / folder
-        obj, spans, fits, hidden = read_mhclo(folder / f"{folder.name}.mhclo")
-        with np.load(folder / Path(obj).with_suffix(".npz"), allow_pickle=False) as file:
-            faces, corners, uvs = file["fvert"], file["fuvs"], file["texco"]
+        if folder.startswith("pack:"):
+            pack, asset = folder.removeprefix("pack:").split("/")
+            folder = next((packs / pack).glob(f"*/{asset}"))
+            obj, spans, fits, hidden = read_mhclo(folder / f"{folder.name}.mhclo")
+            faces, corners, uvs = read_obj(folder / obj)
+        else:
+            folder = data / folder
+            obj, spans, fits, hidden = read_mhclo(folder / f"{folder.name}.mhclo")
+            with np.load(folder / Path(obj).with_suffix(".npz"), allow_pickle=False) as file:
+                faces, corners, uvs = file["fvert"], file["fuvs"], file["texco"]
         fits = fits[: int(faces.max()) + 1]
         scale = [
             abs(points[spans[a][0]][i] - points[spans[a][1]][i]) / spans[a][2]
@@ -240,14 +343,30 @@ def main():
         low, high = span.min(axis=0), span.max(axis=0)
         if low.min() < -0.001 or high.max() > 1.001:
             low, high = np.zeros(2), np.ones(2)
+            # Only then the whole texture is in use.
+            repeats = folder.is_relative_to(packs)
+        else:
+            repeats = False
         low, high = np.maximum(low - 0.004, 0), np.minimum(high + 0.004, 1)
 
         # The suit jacket and the bright shirt below it are one piece.
-        photo = grey(Image.open(picture_of(folder)).convert("RGB"))
+        picture = Image.open(picture_of(folder)).convert("RGBA")
+        photo, opacity = grey(picture.convert("RGB")), grey(picture.getchannel("A"))
         ids, new_faces, mask = {}, [], Image.new("L", (size, size))
-        draw = ImageDraw.Draw(mask)
+        lens = Image.new("L", (size, size))
+        draw, draw_lens = ImageDraw.Draw(mask), ImageDraw.Draw(lens)
         for i in kept:
             count = 3 if faces[i][3] == faces[i][0] else 4
+            u, v = uvs[corners[i][:count]].mean(axis=0) % 1.0
+            height, width = photo.shape
+            at = int((1 - v) * (height - 1)), int(u * (width - 1))
+            special = opacity[at] < 0.95 if kind in ("clear", "dark") else photo[at] > 0.8
+            if name == "RoundSunglasses":
+                # The glass gets less transparent towards the top.
+                special = at[0] < 0.35 * height
+            if kind == "clear" and special:
+                # Frames look best without glass.
+                continue
             face = []
             for corner in range(count):
                 point = ids.setdefault(int(faces[i][corner]), len(ids))
@@ -262,11 +381,17 @@ def main():
                 height, width = photo.shape
                 bright = photo[int((1 - v) * (height - 1)), int(u * (width - 1))] > 0.45
                 part = "inner" if bright or in_shirt(u, 1 - v) else "main"
-            if name != "SuitJacket" or part == "main":
+            if kind in ("dark", "white") and special:
+                part = "inner"
+                draw_lens.polygon([(u * size, v * size) for _, u, v in face], fill=255)
+            elif name != "SuitJacket" or part == "main":
                 draw.polygon([(u * size, v * size) for _, u, v in face], fill=255)
             new_faces.append((part, face))
         box = (low[0], 1 - high[1], high[0], 1 - low[1])
-        image = texture(name, folder, kind, box, size, np.asarray(mask) > 0)
+        used = np.asarray(mask) > 0
+        if repeats:
+            used = np.ones_like(used)
+        image = texture(name, folder, kind, box, size, used, np.asarray(lens) > 0)
         image.save(textures / f"{name}.png", optimize=True)
 
         parts = {}

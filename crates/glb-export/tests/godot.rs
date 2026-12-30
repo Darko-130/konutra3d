@@ -56,9 +56,16 @@ fn check(character: &Character, name: &str) {
     assert!(number("deviation") < 0.5, "{report}");
 
     // Straightened legs make the T-pose slightly taller than the rest pose.
-    let (low, high) = bounds(&morpher.positions(character));
-    let soles = morpher.figure(character).lift;
-    let growth = number("height") - (high[1] - low[1]) - soles;
+    let figure = morpher.figure(character);
+    let mut points = figure.positions.clone();
+    for slot in [Slot::Hat, Slot::Socks, Slot::Shoes] {
+        if let Some(garment) = character.outfit.get(slot) {
+            let wardrobe = morpher.wardrobe();
+            points.extend(wardrobe.fit(garment, &character.outfit, &figure));
+        }
+    }
+    let (low, high) = bounds(&points);
+    let growth = number("height") - (high[1] - low[1]);
     assert!((-0.01..0.05).contains(&growth), "{report}");
     assert!(number("width") > high[0] - low[0], "{report}");
     let animations = report["animations"].as_object().unwrap();
@@ -86,9 +93,9 @@ fn check(character: &Character, name: &str) {
         assert_eq!(found["texture"].as_f64(), Some(512.0), "{found}");
         // Values of Godot's `BaseMaterial3D.Transparency`.
         let transparency = match garment.slot() {
-            Slot::Hair => 2.0,
             // Soft edges, but with depth.
             Slot::Brows | Slot::Lashes => 4.0,
+            _ if garment.has_transparency() => 2.0,
             _ => 0.0,
         };
         assert_eq!(found["transparency"], transparency, "{found}");
@@ -120,11 +127,23 @@ fn godot_imports_the_export() {
     dressed.outfit.wear(Garment::Braid);
     dressed.outfit.wear(Garment::Shirt);
     dressed.outfit.wear(Garment::Skirt);
+    for accessory in [
+        Garment::TopHat,
+        Garment::Sunglasses,
+        Garment::FullBeard,
+        Garment::KneeSocks,
+    ] {
+        dressed.outfit.wear(accessory);
+    }
+    let mut in_dress = Character::default();
+    in_dress.outfit.wear(Garment::CocktailDress);
+    in_dress.outfit.wear(Garment::Boots);
     let mut in_shoes = extreme.clone();
     in_shoes.outfit.wear(Garment::Jeans);
     in_shoes.outfit.wear(Garment::Sneakers);
     std::thread::scope(|scope| {
         scope.spawn(|| check(&dressed, "dressed"));
+        scope.spawn(|| check(&in_dress, "dress"));
         scope.spawn(|| check(&in_shoes, "shoes"));
         scope.spawn(|| check(&Character::default(), "neutral"));
         scope.spawn(|| check(&extreme, "extreme"));

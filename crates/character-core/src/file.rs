@@ -223,6 +223,23 @@ pub fn update(character: &Character, changes: &Map<String, Value>) -> Result<Cha
             return Err(invalid(name));
         }
     }
+    // What is put on decides whether it is a dress or top and bottom.
+    let puts_on = |slot: Slot| {
+        let entry = changes
+            .get("outfit")
+            .and_then(|outfit| outfit.get(slot.id()));
+        entry.is_some_and(|entry| {
+            let garment = entry.as_object().map_or(Some(entry), |e| e.get("garment"));
+            garment.is_some_and(Value::is_string)
+        })
+    };
+    if !puts_on(Slot::Dress) && [Slot::Top, Slot::Bottom].into_iter().any(puts_on) {
+        file["outfit"][Slot::Dress.id()]["garment"] = Value::Null;
+    } else if puts_on(Slot::Dress) {
+        for slot in [Slot::Top, Slot::Bottom] {
+            file["outfit"][slot.id()]["garment"] = Value::Null;
+        }
+    }
     let mut changed = from_json(&file.to_string())?;
     let look = changes.get("look");
     let mentioned = |name| look.is_some_and(|look| look.get(name).is_some());
@@ -300,6 +317,16 @@ mod tests {
                 "look":{"skin":"#806040"}}"##,
         )
         .unwrap();
+        let dressed = |text: &str| apply(text).unwrap().outfit.worn().collect::<Vec<_>>();
+        let gown = dressed(r#"{"outfit":{"Dress":"EveningGown"}}"#);
+        assert!(gown.contains(&Garment::EveningGown));
+        let changes = json!({ "outfit": { "Top": { "garment": "Shirt" } } });
+        let mut in_dress = before.clone();
+        in_dress.outfit.wear(Garment::EveningGown);
+        let changed = update(&in_dress, changes.as_object().unwrap()).unwrap();
+        assert_eq!(changed.outfit.get(Slot::Dress), None);
+        assert_eq!(changed.outfit.get(Slot::Top), Some(Garment::Shirt));
+
         let mut expected = before.clone();
         expected.set(Param::Weight, 0.5);
         expected.set(Param::EarSize, 0.25);
@@ -313,7 +340,7 @@ mod tests {
 
         for (bad, name) in [
             (r#"{"value":{}}"#, "value"),
-            (r#"{"outfit":{"Hat":"Cap"}}"#, "Hat"),
+            (r#"{"outfit":{"Cap":"Hat"}}"#, "Cap"),
             (r#"{"outfit":{"Hair":{"colour":"x"}}}"#, "colour"),
             (r#"{"values":{"EarSize":{"up":1}}}"#, "up"),
         ] {

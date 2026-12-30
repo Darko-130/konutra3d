@@ -1,7 +1,7 @@
 //! Random but believable figures.
 
 use crate::{
-    Character, Eyes, Garment, Look, Outfit, Param, Region, Slot,
+    Character, Eyes, Garment, Look, Param, Region, Side, Slot,
     look::{EyeKind, SKIN_TONES},
 };
 
@@ -55,10 +55,10 @@ impl Character {
     }
 }
 
-impl Outfit {
-    /// Puts on something for every part of the body, in colours that suit it.
-    /// Eyebrows and eyelashes stay.
-    pub fn randomize(&mut self, seed: u64) {
+impl Character {
+    /// Puts on hair, clothes and shoes in colours that suit them, and sometimes a
+    /// beard, a hat or glasses. Eyebrows and eyelashes stay.
+    pub fn randomize_outfit(&mut self, seed: u64) {
         const HAIR: &[[u8; 3]] = &[
             [38, 30, 28],
             [92, 62, 42],
@@ -79,15 +79,54 @@ impl Outfit {
         const BOTTOMS: &[[u8; 3]] = &[[66, 82, 116], [48, 50, 56], [146, 128, 102], [98, 104, 84]];
         const SHOES: &[[u8; 3]] = &[[52, 48, 46], [104, 72, 50], [226, 224, 220]];
 
+        const SOCKS: &[[u8; 3]] = &[[226, 224, 218], [54, 54, 58], [150, 62, 84]];
+        const FRAMES: &[[u8; 3]] = &[[44, 40, 40], [98, 58, 40], [150, 128, 84]];
+
         let mut random = Random(seed);
-        for (slot, colors) in Slot::CLOTHES.into_iter().zip([HAIR, TOPS, BOTTOMS, SHOES]) {
+        let gender = self.get(Param::Gender, Side::Left);
+        let chance = |slot| match slot {
+            Slot::Beard if gender > 0.0 => 0.4,
+            Slot::Beard => 0.0,
+            Slot::Dress if gender < 0.0 => 0.35,
+            Slot::Dress => 0.0,
+            Slot::Hat | Slot::Glasses => 0.2,
+            Slot::Socks => 0.5,
+            _ => 1.0,
+        };
+        let outfit = &mut self.outfit;
+        // Top and bottom come after the dress and would replace it.
+        let mut in_dress = false;
+        for slot in Slot::CLOTHES {
+            let colors = match slot {
+                Slot::Hair => HAIR,
+                Slot::Bottom => BOTTOMS,
+                Slot::Shoes => SHOES,
+                Slot::Socks => SOCKS,
+                Slot::Glasses => FRAMES,
+                _ => TOPS,
+            };
             let fitting: Vec<_> = Garment::of(slot).collect();
-            self.wear(*random.choose(&fitting));
-            self.set_color(slot, *random.choose(colors));
+            // Always draw, so that a choice does not change the next ones.
+            let (wanted, garment, color) = (
+                random.unit() < chance(slot),
+                *random.choose(&fitting),
+                *random.choose(colors),
+            );
+            let replaced = in_dress && matches!(slot, Slot::Top | Slot::Bottom);
+            if replaced || !wanted {
+                outfit.take_off(slot);
+                continue;
+            }
+            in_dress |= slot == Slot::Dress;
+            outfit.wear(garment);
+            if slot != Slot::Beard {
+                outfit.set_color(slot, color);
+            }
         }
-        if self.get(Slot::Top) == Some(Garment::SuitJacket) {
-            self.wear(Garment::SuitTrousers);
-            self.set_color(Slot::Bottom, self.color(Slot::Top));
+        outfit.set_color(Slot::Beard, outfit.color(Slot::Hair));
+        if outfit.get(Slot::Top) == Some(Garment::SuitJacket) {
+            outfit.wear(Garment::SuitTrousers);
+            outfit.set_color(Slot::Bottom, outfit.color(Slot::Top));
         }
     }
 }
@@ -144,7 +183,7 @@ impl Random {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Morpher, Side, mesh::bounds};
+    use crate::{Morpher, Outfit, mesh::bounds};
 
     fn random(seed: u64) -> Character {
         let mut character = Character::default();
@@ -187,12 +226,18 @@ mod tests {
     fn random_outfits_are_complete_and_varied() {
         let random = |seed| {
             let mut character = Character::default();
-            character.outfit.randomize(seed);
+            character.randomize(Region::BODY, seed);
+            character.randomize_outfit(seed);
             character.randomize_look(seed);
             character.outfit
         };
-        let outfits: Vec<Outfit> = (0..200).map(random).collect();
-        assert!(outfits.iter().all(|o| o.worn().count() == Slot::ALL.len()));
+        let outfits: Vec<Outfit> = (0..1200).map(random).collect();
+        for outfit in &outfits {
+            let has = |slot| outfit.get(slot).is_some();
+            assert!(has(Slot::Hair) && has(Slot::Shoes));
+            assert!(has(Slot::Dress) != (has(Slot::Top) && has(Slot::Bottom)));
+            assert!(!(has(Slot::Dress) && has(Slot::Beard)));
+        }
         assert_eq!(outfits[7], random(7));
         for garment in Garment::ALL {
             let worn = outfits.iter().any(|o| o.worn().any(|g| g == *garment));

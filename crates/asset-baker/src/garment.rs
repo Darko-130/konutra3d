@@ -6,15 +6,23 @@ use crate::{
     target::{Offsets, pack},
 };
 use character_core::{
-    BaseMesh, Garment, Part, RenderVertex,
+    BaseMesh, Garment, Part, RenderVertex, Slot,
     morph::Target,
+    skeleton::Skeleton,
     wardrobe::{Fit, GarmentMesh, Wardrobe},
 };
 use serde_json::Value;
 use std::collections::HashMap;
 
-/// How often the influences on a skirt are averaged.
-const SOFTENING: usize = 5;
+/// Distance of plain socks to the skin.
+const SNUG: f32 = 0.004;
+/// How far the influences on a skirt are averaged, in metres.
+const SOFTENING: f32 = 0.07;
+/// Dresses are softened from here down, relative to the height of the figure.
+const HIPS: f32 = 0.56;
+const BELOW_HIPS: f32 = 0.5;
+/// Of the figure in `base.obj`, in metres.
+const HEIGHT: f32 = 1.6;
 
 /// Positions in `base.obj` that garments hang on but the figure does not show.
 pub struct Helpers(Vec<usize>);
@@ -33,6 +41,7 @@ pub fn parse(
     source: &str,
     obj: &Obj,
     influences: &[Influences],
+    skeleton: &Skeleton,
 ) -> Result<(Wardrobe, Helpers), String> {
     let list: Vec<Value> = serde_json::from_str(source).map_err(|e| format!("garments: {e}"))?;
     let mut helpers = Vec::new();
@@ -54,6 +63,13 @@ pub fn parse(
         Ok(id)
     };
 
+    let bone = |name: &str| {
+        let found = skeleton.bones.iter().position(|bone| bone.name == name);
+        found
+            .map(|id| id as u16)
+            .ok_or(format!("bone {name} is missing"))
+    };
+    let normals = obj.mesh.normals(&obj.mesh.positions);
     let mut garments = Vec::new();
     for item in &list {
         let name = item["name"].as_str().ok_or("garment without a name")?;
@@ -61,15 +77,18 @@ pub fn parse(
 
         let mut spans = [[0; 2]; 3];
         let mut factors = [0.0; 3];
+        let mut lengths = [0.0; 3];
         for axis in 0..3 {
             let [a, b, size] = floats(&item["spans"][axis]).ok_or_else(|| error("spans"))?;
             spans[axis] = [anchor(a as usize)?, anchor(b as usize)?];
+            lengths[axis] = (obj.points[a as usize][axis] - obj.points[b as usize][axis]).abs();
             // The spans are measured on the figure, so no unit remains.
             factors[axis] = 1.0 / size;
         }
 
         let mut fits = Vec::new();
         let mut influences_here = Vec::new();
+        let mut positions: Vec<[f32; 3]> = Vec::new();
         for entry in item["fits"].as_array().into_iter().flatten() {
             let points: [f32; 3] = floats(&entry[0]).ok_or_else(|| error("anchors"))?;
             let points = points.map(|p| p as usize);
@@ -80,6 +99,10 @@ pub fn parse(
                 weights: shares,
                 offset: std::array::from_fn(|axis| offset[axis] * factors[axis]),
             });
+            positions.push(std::array::from_fn(|axis| {
+                let anchors = (0..3).map(|i| obj.points[points[i]][axis] * shares[i]);
+                anchors.sum::<f32>() + offset[axis] * factors[axis] * lengths[axis]
+            }));
             let mut mixed = Influences::new();
             for (point, share) in points.into_iter().zip(shares) {
                 for &(bone, weight) in &influences[point] {
@@ -93,9 +116,30 @@ pub fn parse(
             influences_here.push(mixed);
         }
         let mesh = mesh(&item["parts"]).ok_or_else(|| error("faces"))?;
-        if name == Garment::Skirt.id() {
+        let garment = Garment::ALL.iter().find(|g| g.id() == name);
+        let garment = garment.ok_or_else(|| error("unknown"))?;
+        if matches!(garment.slot(), Slot::Hat | Slot::Glasses) {
+            // They do not bend.
+            influences_here.fill(vec![(bone("head")?, 1.0)]);
+        }
+        if garment.is_skirt() {
+            // A train would fly up with the toes.
+            for (id, _) in influences_here.iter_mut().flatten() {
+                for side in ["L", "R"] {
+                    let name = &skeleton.bones[usize::from(*id)].name;
+                    if name.ends_with(side) && (name.starts_with("foot") || name.starts_with("toe"))
+                    {
+                        *id = bone(&format!("lowerleg02.{side}"))?;
+                    }
+                }
+            }
             // Otherwise it would split between the legs like trousers.
-            soften(&mut influences_here, &mesh);
+            soften(
+                &mut influences_here,
+                &mesh,
+                &positions,
+                garment.slot() == Slot::Dress,
+            );
         }
         let weights = influences_here
             .into_iter()
@@ -109,13 +153,24 @@ pub fn parse(
             ids.collect::<Option<Vec<_>>>().ok_or_else(|| error(key))
         };
         let hides = skin("hides")?;
+        let skin = skin("skin")?;
+        if matches!(garment, Garment::AnkleSocks | Garment::KneeSocks) {
+            // They are made much too wide.
+            for ((fit, p), &skin) in fits.iter_mut().zip(&positions).zip(&skin) {
+                let (from, normal) = (obj.mesh.positions[skin as usize], normals[skin as usize]);
+                let height: f32 = (0..3).map(|i| (p[i] - from[i]) * normal[i]).sum();
+                for axis in 0..3 {
+                    fit.offset[axis] -= (height - SNUG).max(0.0) * normal[axis] / lengths[axis];
+                }
+            }
+        }
         garments.push(GarmentMesh {
             name: name.to_owned(),
             mesh,
             fits,
             spans,
             weights,
-            skin: skin("skin")?,
+            skin,
             hides,
             tucks: Vec::new(),
             clearance: Vec::new(),
@@ -130,17 +185,25 @@ pub fn parse(
     Ok((wardrobe, Helpers(helpers)))
 }
 
-/// Averages the influences of neighbouring positions several times.
-fn soften(influences: &mut [Influences], mesh: &BaseMesh) {
+/// Averages the influences of neighbouring positions several times, for a dress
+/// only below the hips.
+fn soften(influences: &mut [Influences], mesh: &BaseMesh, positions: &[[f32; 3]], dress: bool) {
     let mut neighbours = vec![Vec::new(); influences.len()];
+    let mut lengths = 0.0;
     for triangle in &mesh.triangles {
         let [a, b, c] = triangle.map(|v| mesh.vertices[v as usize].position as usize);
         for (from, to) in [(a, b), (b, c), (c, a)] {
             neighbours[from].push(to);
             neighbours[to].push(from);
+            let way = positions[from].iter().zip(positions[to]);
+            lengths += way.map(|(a, b)| (a - b).powi(2)).sum::<f32>().sqrt();
         }
     }
-    for _ in 0..SOFTENING {
+    // Each round reaches one edge further, but only with half of the weight.
+    let edge = lengths / (3 * mesh.triangles.len()) as f32;
+    let rounds = (SOFTENING / edge).powi(2).ceil().min(200.0) as usize;
+    let original = dress.then(|| influences.to_vec());
+    for _ in 0..rounds {
         let before = influences.to_vec();
         for (result, neighbours) in influences.iter_mut().zip(&neighbours) {
             let share = 0.5 / neighbours.len().max(1) as f32;
@@ -152,6 +215,20 @@ fn soften(influences: &mut [Influences], mesh: &BaseMesh) {
                     Some((_, sum)) => *sum += weight * share,
                     None => result.push((bone, weight * share)),
                 }
+            }
+        }
+    }
+    for (i, original) in original.into_iter().flatten().enumerate() {
+        let amount = (HIPS - positions[i][1] / HEIGHT) / (HIPS - BELOW_HIPS);
+        let amount = amount.clamp(0.0, 1.0);
+        for (_, weight) in &mut influences[i] {
+            *weight *= amount;
+        }
+        for (bone, weight) in original {
+            let weight = weight * (1.0 - amount);
+            match influences[i].iter_mut().find(|(other, _)| *other == bone) {
+                Some((_, sum)) => *sum += weight,
+                None => influences[i].push((bone, weight)),
             }
         }
     }

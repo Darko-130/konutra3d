@@ -7,7 +7,7 @@ offers sliders for body and face, direct shaping with the mouse, skin and eyes, 
 clothes, presets, random figures, motions, undo, saving and loading, and GLB export with a skeleton. The
 user interface is available in English and German.
 
-Status: **milestone 10**.
+Status: **milestone 11**.
 
 ![Eight very different figures side by side](docs/figures.jpg)
 
@@ -171,14 +171,32 @@ resized; [links](assets/licenses/MakeHuman-look.md).*
 
 ## Hair and clothes
 
-The “Clothes” tab offers 10 hairstyles, 8 tops, 6 bottoms and 3 pairs of shoes. All
-of them can be combined and take on any colour. Shirts below jackets stay white.
-Presets change the body and keep the clothes.
+![Six figures in dresses](docs/dresses.jpg)
+
+![Hats, glasses and beards](docs/accessories.jpg)
+
+*In this picture under CC BY: “Full beard”, “Top hat” and “Flat cap” by Elvaerwyn,
+“Curled moustache” and “Bowler hat” by culturalibre, “Brimmed hat” and “Knitted hat”
+by Mindfront and “Sunglasses” by punkduck, adapted;
+[links](assets/licenses/MakeHuman-clothes.md).*
+
+The “Clothes” tab offers 15 hairstyles, 5 beards, 9 hats, 6 pairs of glasses, 7
+dresses, 12 tops, 10 bottoms, 4 kinds of socks and 7 pairs of shoes. All of them can
+be combined and take on any colour. Only a dress and top or bottom replace each
+other. A beard keeps the colour of the hair until it gets its own. Hats flatten the
+hair below them. Shirts below jackets and the trim of the Santa hat stay white, and
+sunglasses stay dark. Presets change the body and keep the clothes.
+
+**10 of the garments are licensed under CC BY**: two beards, six hats and two pairs of
+sunglasses. As with the eyes, whoever publishes a figure with them has to name their
+author. The editor shows whom to name, and exports hold the same lines in the field
+`copyright`.
 
 Garments follow every body shape and motion. Skin that is out of sight below them
 is left out, and garments give way where the body would poke through. They are not
-simulated cloth: in wide movements, such as running in the skirt, a leg can still
-show through at the hem.
+simulated cloth: in wide movements, such as running in a skirt, a leg can still
+show through at the hem, hands can touch wide dresses, and the tips of shoes can
+show through a gown that reaches the floor.
 
 Both exports contain what the figure wears as separate objects on the same
 skeleton, each with its own material and a grey texture that is multiplied by the
@@ -303,8 +321,9 @@ is only used to fit garments; child and genital targets are left out. The target
 `crates/character-core/src/morph.rs`. 
 
 Hair, clothes and shoes (`assets/wardrobe.bin`, `assets/garments/`) come from
-MakeHuman 1.1.1. Its files from 2016 still name the AGPL; MakeHuman has since
-released them under CC0 1.0. Details are in
+MakeHuman 1.1.1 and from asset packs of the MakeHuman community. The files of
+MakeHuman 1.1.1 from 2016 still name the AGPL; MakeHuman has since released them
+under CC0 1.0. Authors, licences and details are in
 `assets/licenses/MakeHuman-clothes.md`.
 
 Skin and eyes (`assets/look/`) come from the asset packs `skins01` and
@@ -318,9 +337,11 @@ git clone https://github.com/makehumancommunity/makehuman.git
 git -C makehuman checkout a8bc2d54ff0ac92e78ff71431b1023eda42bf482
 curl -O http://archive.ubuntu.com/ubuntu/pool/universe/m/makehuman/makehuman-data_1.1.1-1_all.deb
 dpkg-deb -x makehuman-data_1.1.1-1_all.deb clothes
-# Needs numpy and Pillow.
+# Unpack the asset packs bodyparts05, bodyparts06, dress01, glasses01, glasses02,
+# hair01, hats01, hats03, pants01, shirts01, shoes01, skirts01 and underwear04 into
+# one folder each inside of `packs` first. Needs numpy and Pillow.
 python3 crates/asset-baker/garments.py clothes/usr/share/makehuman/data \
-    makehuman/makehuman/data/3dobjs/base.obj . assets/garments
+    makehuman/makehuman/data/3dobjs/base.obj . assets/garments packs
 cargo run --release -p asset-baker -- makehuman garments.json assets
 # Unpack the four asset packs into one folder each first.
 python3 crates/asset-baker/look.py makehuman/makehuman/data/3dobjs/base.obj \

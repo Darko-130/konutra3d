@@ -22,8 +22,8 @@ the result with take_picture from several views. Sliders go from -1 to 1; values
 -0.5 and 0.5 look natural, larger ones are for striking figures. Save or export only when \
 the user asks for it, and to a path they agree with.
 
-Some eyes need credit to their author; the tools report it in `credits`. Pass this on to \
-the user, and also that published figures must credit Konutra3D.";
+Some eyes and garments need credit to their author; the tools report it in `credits`. Pass \
+this on to the user, and also that published figures must credit Konutra3D.";
 
 const EN: Language = Language::English;
 
@@ -127,7 +127,8 @@ pub fn definitions() -> Vec<Value> {
                     "type": "object",
                     "description": "By slot, such as {\"Hair\": {\"garment\": \"Bob\", \
                         \"color\": \"#5c3e2a\"}, \"Shoes\": {\"garment\": null}}. null takes \
-                        off; a slot without color keeps its colour.",
+                        off; a slot without color keeps its colour. A dress replaces top \
+                        and bottom.",
                     "additionalProperties": {
                         "type": "object",
                         "properties": {
@@ -279,6 +280,11 @@ fn options() -> Value {
         "sliders": sliders,
         "garments": garments,
         "eyes": eyes,
+        "garments_that_need_credit": Garment::ALL
+            .iter()
+            .filter(|garment| garment.credit().is_some())
+            .map(|garment| garment.id())
+            .collect::<Vec<_>>(),
         "eyes_that_need_credit": credited.iter().map(|e| e.id()).collect::<Vec<_>>(),
         "presets": PRESETS.iter().map(|p| p.name(EN)).collect::<Vec<_>>(),
         "motions": Motion::ALL.map(Motion::id),
@@ -407,7 +413,7 @@ impl Editor<'_, '_> {
                     "Body" => character.randomize(Region::BODY, seed),
                     "Face" => character.randomize(Region::FACE, seed),
                     "Look" => character.randomize_look(seed),
-                    "Clothes" => character.outfit.randomize(seed),
+                    "Clothes" => character.randomize_outfit(seed),
                     _ => {
                         character.randomize(&[Region::BODY, Region::FACE].concat(), seed);
                         character.randomize_look(seed);
@@ -467,8 +473,8 @@ impl Editor<'_, '_> {
                     self.document.export(&path, &character, &self.shaper.0);
                 }
                 let text = self.document.outcome()?;
-                let credit = character.look.eyes.credit();
-                Outcome::Text(credit.map_or(text.clone(), |credit| {
+                let credits = character.credits();
+                Outcome::Text(credits.into_iter().fold(text, |text, credit| {
                     format!("{text}\nAlso credit: {credit}")
                 }))
             }
@@ -529,7 +535,7 @@ impl Editor<'_, '_> {
             "height_cm": (self.height.0 * 100.0).round(),
             "file": self.document.path(),
             "unsaved_changes": self.document.is_unsaved(character),
-            "credits": character.look.eyes.credit(),
+            "credits": character.credits(),
         })
     }
 }
@@ -559,7 +565,7 @@ mod tests {
         let mut figure = Character::default();
         figure.randomize(&[Region::BODY, Region::FACE].concat(), 7);
         figure.randomize_look(7);
-        figure.outfit.randomize(7);
+        figure.randomize_outfit(7);
         let described = describe(&figure);
         let changes = described.as_object().unwrap();
         assert_eq!(file::update(&Character::default(), changes), Ok(figure));
