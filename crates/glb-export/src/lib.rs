@@ -5,6 +5,7 @@
 //! garments; skin below clothes is left out.
 
 mod animation;
+mod face;
 mod godot;
 mod rig;
 
@@ -17,6 +18,7 @@ use character_core::{
     skeleton::Weights,
     wardrobe::{HAIR_CUTOFF, TINTED, UNTINTED},
 };
+use face::{Change, Face};
 use glam::{Mat3, Mat4, Quat, Vec3};
 use rig::Rig;
 use serde_json::{Value, json};
@@ -53,6 +55,7 @@ fn write(
     groups: impl Fn(&[Part]) -> Vec<(&str, Vec<&Part>)>,
     loop_suffix: &str,
 ) -> Vec<u8> {
+    let face = Face::new(morpher, character);
     let figure = morpher.figure(character);
     let dressed = morpher.wardrobe().dress(morpher.base(), &character.outfit);
     let mut buffers = Buffers::default();
@@ -64,9 +67,11 @@ fn write(
         "bufferView": buffers.image(&character.look.jpeg()),
     })];
 
+    let normals = morpher.base().normals(&figure.positions);
     let base = Surface {
         mesh: &dressed.body,
-        normals: morpher.base().normals(&figure.positions),
+        changes: face.changes(morpher, None, &figure.positions, &normals),
+        normals,
         positions: &figure.positions,
         weights: rig.weights(&morpher.skeleton().weights),
     };
@@ -86,15 +91,21 @@ fn write(
             },
         }));
     }
-    let mut meshes = vec![json!({ "name": name, "primitives": primitives })];
+    let mut meshes = vec![json!({
+        "name": name,
+        "primitives": primitives,
+        "extras": face.names(),
+    })];
 
     // Separate objects, so that games can swap or hide them.
     for (garment, mesh) in &dressed.garments {
         let source = morpher.wardrobe().get(*garment);
         let positions = morpher.wardrobe().fit(*garment, &character.outfit, &figure);
+        let normals = source.mesh.normals(&positions);
         let surface = Surface {
             mesh,
-            normals: source.mesh.normals(&positions),
+            changes: face.changes(morpher, Some(*garment), &positions, &normals),
+            normals,
             positions: &positions,
             weights: rig.weights(&source.weights),
         };
@@ -134,7 +145,11 @@ fn write(
             }
             materials.push(material);
         }
-        meshes.push(json!({ "name": garment.id(), "primitives": primitives }));
+        let mut mesh = json!({ "name": garment.id(), "primitives": primitives });
+        if !surface.changes.is_empty() {
+            mesh["extras"] = face.names();
+        }
+        meshes.push(mesh);
     }
 
     let frames: Vec<(Vec3, Quat)> = rig
@@ -237,6 +252,7 @@ struct Surface<'a> {
     positions: &'a [[f32; 3]],
     normals: Vec<[f32; 3]>,
     weights: Vec<Weights>,
+    changes: Vec<Change>,
 }
 
 impl Surface<'_> {
@@ -257,7 +273,10 @@ impl Surface<'_> {
             .collect();
         let weights: Vec<_> = points().map(|p| self.weights[p].weights).collect();
         let index_bytes: Vec<u8> = indices.iter().flat_map(|i| i.to_le_bytes()).collect();
-        json!({
+        let points: Vec<_> = points().collect();
+        let targets = self.changes.iter();
+        let targets: Vec<_> = targets.map(|c| c.target(&points, buffers)).collect();
+        let mut primitive = json!({
             "attributes": {
                 "POSITION": position,
                 "NORMAL": buffers.floats("VEC3", ARRAY_BUFFER, &normals),
@@ -271,7 +290,11 @@ impl Surface<'_> {
                 "SCALAR", UNSIGNED_INT, Some(ELEMENT_ARRAY_BUFFER), indices.len(), &index_bytes,
             ),
             "material": material,
-        })
+        });
+        if !targets.is_empty() {
+            primitive["targets"] = json!(targets);
+        }
+        primitive
     }
 }
 
@@ -336,6 +359,18 @@ impl Buffers {
         count: usize,
         bytes: &[u8],
     ) -> usize {
+        let view = self.view(bytes, target);
+        self.accessors.push(json!({
+            "bufferView": view,
+            "componentType": component,
+            "count": count,
+            "type": kind,
+        }));
+        self.accessors.len() - 1
+    }
+
+    /// Appends data and returns the index of its view.
+    fn view(&mut self, bytes: &[u8], target: Option<u32>) -> usize {
         // All elements are multiples of 4 bytes in size, so the alignment is
         // right.
         debug_assert!(self.bytes.len().is_multiple_of(4) && bytes.len().is_multiple_of(4));
@@ -348,14 +383,8 @@ impl Buffers {
             view["target"] = json!(target);
         }
         self.bytes.extend(bytes);
-        self.accessors.push(json!({
-            "bufferView": self.views.len(),
-            "componentType": component,
-            "count": count,
-            "type": kind,
-        }));
         self.views.push(view);
-        self.accessors.len() - 1
+        self.views.len() - 1
     }
 
     /// Appends an image file and returns the index of its view.

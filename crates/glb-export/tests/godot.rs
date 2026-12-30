@@ -103,6 +103,29 @@ fn check(character: &Character, name: &str) {
         let [r, g, b] = character.outfit.color(garment.slot());
         assert_eq!(found["color"], format!("{r:02x}{g:02x}{b:02x}"));
     }
+    let face = report["face"].as_object().unwrap();
+    assert_eq!(face.len(), 44, "{:?}", face.keys());
+    for (name, shape) in face {
+        let motion = shape["motion"].as_f64().unwrap();
+        let least = if name == "Neutral" { 0.0 } else { 0.0005 };
+        assert!((least..0.08).contains(&motion), "{name}: {shape}");
+        assert_eq!(shape["strength"], 0.0);
+    }
+    let neutral = face["Neutral"]["motion"].as_f64().unwrap();
+    assert_eq!(neutral > 0.001, !character.is_relaxed());
+    let moving: Vec<&str> = serde_json::from_value::<Vec<String>>(report["moving"].clone())
+        .unwrap()
+        .iter()
+        .map(|name| {
+            Garment::ALL
+                .iter()
+                .find(|g| g.id() == name)
+                .map_or("body", |g| g.id())
+        })
+        .collect();
+    let expected = |name: &str| moving.contains(&name);
+    assert!(expected("body") && expected("LightLashes") && expected("NaturalTeeth"));
+    assert!(!expected("Boots") && !expected("Sneakers"), "{moving:?}");
     // The figure stands flat on the floor.
     assert!(number("heel").abs() < 0.02, "{report}");
     assert!(number("toes").abs() < 0.02, "{report}");
@@ -136,6 +159,7 @@ fn godot_imports_the_export() {
         dressed.outfit.wear(accessory);
     }
     let mut in_dress = Character::default();
+    in_dress.set(Param::Smile, 0.6);
     in_dress.outfit.wear(Garment::CocktailDress);
     in_dress.outfit.wear(Garment::Boots);
     let mut in_shoes = extreme.clone();

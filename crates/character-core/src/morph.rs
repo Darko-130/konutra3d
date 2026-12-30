@@ -3,6 +3,7 @@
 use crate::{
     asset::AssetError,
     character::{Character, Param, Region, Side},
+    expression::MOVEMENTS,
     mesh::BaseMesh,
     outfit::Slot,
     skeleton::Skeleton,
@@ -89,6 +90,11 @@ pub struct Binding {
 }
 
 impl Binding {
+    fn is_expression(&self) -> bool {
+        let mut params = self.factors.iter().map(|(param, _)| param.region());
+        params.any(|region| Region::EXPRESSION.contains(&region))
+    }
+
     fn weight(&self, character: &Character) -> f32 {
         self.factors
             .iter()
@@ -264,6 +270,17 @@ impl Param {
         PAIRS
             .iter()
             .any(|(param, name, _)| *param == self && name.contains('*'))
+            || MOVEMENTS.iter().any(|m| m.param == self && m.is_paired())
+    }
+
+    /// Lowest value. Some expressions go in one direction only.
+    pub fn lowest(self) -> f32 {
+        let mut ends = MOVEMENTS.iter().filter(|m| m.param == self).peekable();
+        if ends.peek().is_some() && ends.all(|m| m.end > 0.0) {
+            0.0
+        } else {
+            -1.0
+        }
     }
 }
 
@@ -345,6 +362,27 @@ pub fn bindings() -> Vec<Binding> {
             }
         }
     }
+    for movement in MOVEMENTS {
+        let sides: &[(&str, Side)] = if movement.is_paired() {
+            &[("left", Side::Left), ("right", Side::Right)]
+        } else {
+            &[("", Side::Left)]
+        };
+        for &(name, side) in sides {
+            let target = movement.target.replace('*', name);
+            let level = if movement.end > 0.0 {
+                Level::High
+            } else {
+                Level::Low
+            };
+            all.push(Binding {
+                target: format!("expression/units/caucasian/{target}"),
+                strength: 1.0,
+                factors: vec![(movement.param, level)],
+                side,
+            });
+        }
+    }
     all
 }
 
@@ -367,6 +405,10 @@ pub struct Figure {
     pub normals: Vec<[f32; 3]>,
     /// How far the soles of the shoes raise the figure.
     pub lift: f32,
+    /// The anchors with a neutral face, before the figure is put on the floor.
+    /// Garments take their size from them; many use the chin, which would let
+    /// them grow when the mouth opens.
+    pub(crate) relaxed: Vec<[f32; 3]>,
     /// The room below the hat if there is hair.
     pub(crate) hat: Option<Dome>,
 }
@@ -543,9 +585,14 @@ impl Morpher {
         let mut positions = self.base.positions.clone();
         let mut joints = self.skeleton.joints.clone();
         let mut helpers = self.wardrobe.helpers.clone();
+        let mut relaxed = None;
         let others = self.skeleton.targets.iter().zip(&self.wardrobe.targets);
         for ((binding, target), (joint_target, helper_target)) in self.targets.iter().zip(others) {
             let weight = binding.weight(character);
+            // Expressions come last.
+            if relaxed.is_none() && binding.is_expression() {
+                relaxed = Some([positions.as_slice(), &helpers].concat());
+            }
             target.apply(weight, &mut positions);
             joint_target.apply(weight, &mut joints);
             helper_target.apply(weight, &mut helpers);
@@ -557,6 +604,7 @@ impl Morpher {
         let normals = self.base.normals(&positions);
         let mut figure = Figure {
             anchors: [positions.as_slice(), &helpers].concat(),
+            relaxed: relaxed.unwrap_or_default(),
             positions,
             joints,
             normals,
@@ -698,7 +746,10 @@ mod tests {
         let neutral = m.positions(&with(&[(Param::Age, 0.0)]));
         let shaping = |p: &&Param| p.region() != crate::Region::Motion;
         for &param in Param::ALL.iter().filter(shaping) {
-            for value in [-1.0, 1.0] {
+            for value in [param.lowest(), 1.0] {
+                if value == 0.0 {
+                    continue;
+                }
                 let moved = m.positions(&with(&[(Param::Age, 0.0), (param, value)]));
                 let largest = neutral
                     .iter()

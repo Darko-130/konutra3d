@@ -91,7 +91,7 @@ const ON_FLOOR: f32 = 0.002;
 impl GarmentMesh {
     /// Positions on a shaped figure.
     pub fn fit(&self, figure: &Figure) -> Vec<[f32; 3]> {
-        let mut positions = self.hang(&figure.anchors);
+        let mut positions = self.hang(&figure.anchors, &figure.relaxed);
         // Where the body has grown more than the garment, the garment gives way.
         let points = positions.iter_mut().zip(&self.skin).zip(&self.clearance);
         for ((p, &skin), clearance) in points {
@@ -123,10 +123,10 @@ impl GarmentMesh {
     }
 
     /// Positions that only follow the anchors.
-    fn hang(&self, anchors: &[[f32; 3]]) -> Vec<[f32; 3]> {
+    fn hang(&self, anchors: &[[f32; 3]], relaxed: &[[f32; 3]]) -> Vec<[f32; 3]> {
         let at = |anchor: u16| anchors[usize::from(anchor)];
         let size: [f32; 3] = std::array::from_fn(|axis| {
-            let [a, b] = self.spans[axis].map(|anchor| at(anchor)[axis]);
+            let [a, b] = self.spans[axis].map(|anchor| relaxed[usize::from(anchor)][axis]);
             (a - b).abs()
         });
         let positions = self.fits.iter().map(|fit| {
@@ -441,8 +441,10 @@ impl Wardrobe {
         if !self.targets.iter().flat_map(|t| &t.deltas).all(helper) {
             return Err(AssetError::InvalidData("morph targets of the garments"));
         }
+        let all = [base.positions.as_slice(), &self.helpers].concat();
         let figure = Figure {
-            anchors: [base.positions.as_slice(), &self.helpers].concat(),
+            relaxed: all.clone(),
+            anchors: all,
             normals: base.normals(&base.positions),
             ..Default::default()
         };
@@ -477,10 +479,10 @@ impl Wardrobe {
                 Slot::Shoes,
             ]
             .contains(&id.slot());
-            // Hats and glasses would lose their form.
-            let stiff = matches!(id.slot(), Slot::Hat | Slot::Glasses);
+            // They would lose their form.
+            let stiff = matches!(id.slot(), Slot::Hat | Slot::Glasses | Slot::Teeth);
             garment.clearance = garment
-                .hang(&figure.anchors)
+                .hang(&figure.anchors, &figure.relaxed)
                 .iter()
                 .zip(&garment.skin)
                 .map(|(&p, &skin)| {
@@ -714,6 +716,7 @@ mod tests {
                     Slot::Bottom => [0.02, 0.7],
                     Slot::Shoes => [-0.04, 0.3],
                     Slot::Brows | Slot::Lashes => [0.86, 0.98],
+                    Slot::Teeth => [0.82, 0.95],
                 };
                 assert!(
                     low[1] >= from * height && high[1] <= to * height,
@@ -744,13 +747,45 @@ mod tests {
     }
 
     #[test]
+    fn expressions_only_move_what_is_on_the_face() {
+        let morpher = Morpher::embedded().unwrap();
+        let on_face = [Slot::FACE, [Slot::Beard, Slot::Glasses, Slot::Hair]].concat();
+        for &garment in Garment::ALL {
+            if on_face.contains(&garment.slot()) {
+                continue;
+            }
+            let mut character = Character::default();
+            character.outfit.wear(garment);
+            let fit = |character: &Character| {
+                let figure = morpher.figure(character);
+                morpher.wardrobe().fit(garment, &character.outfit, &figure)
+            };
+            let before = fit(&character);
+            character.set(Param::MouthOpen, 1.0);
+            // Scarves and hoods may touch the chin.
+            let low = |p: &[f32; 3]| p[1] < 1.35;
+            for (a, b) in before.iter().zip(&fit(&character)).filter(|(a, _)| low(a)) {
+                assert!(
+                    (0..3).all(|i| (a[i] - b[i]).abs() < 1e-5),
+                    "{garment:?} {a:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn covered_layers_are_left_out() {
         let morpher = Morpher::embedded().unwrap();
         let base = morpher.base();
         let dress = |garments: &[Garment]| morpher.wardrobe().dress(base, &dressed(garments));
 
         let naked = dress(&[]);
-        assert_eq!(naked.body, *base);
+        // Only the simple teeth below the detailed ones are missing.
+        for (a, b) in naked.body.parts.iter().zip(&base.parts) {
+            let teeth = b.name.starts_with("teeth");
+            let left = if teeth { 0 } else { b.triangle_count };
+            assert_eq!(a.triangle_count, left, "{}", b.name);
+        }
         assert_eq!(naked.garments.len(), Slot::FACE.len());
 
         let alone = dress(&[Garment::Jeans]);
@@ -765,6 +800,7 @@ mod tests {
         assert!(below.body.triangles.len() < alone.body.triangles.len());
         assert!(alone.body.triangles.len() < base.triangles.len());
         // Eyes and mouth are never covered.
+        let base = &naked.body;
         assert_eq!(below.body.parts[1..].len(), base.parts[1..].len());
         for (a, b) in below.body.parts[1..].iter().zip(&base.parts[1..]) {
             assert_eq!(a.triangle_count, b.triangle_count);
@@ -808,7 +844,8 @@ mod tests {
             let mesh = morpher.wardrobe().get(garment);
             let on_face = Slot::FACE.contains(&garment.slot())
                 || matches!(garment.slot(), Slot::Beard | Slot::Glasses);
-            assert_eq!(mesh.hides.is_empty(), on_face, "{garment:?}");
+            let teeth = garment.slot() == Slot::Teeth;
+            assert_eq!(mesh.hides.is_empty(), on_face && !teeth, "{garment:?}");
             assert_eq!(mesh.tucks.is_empty(), on_face, "{garment:?}");
         }
         character.outfit.wear(Garment::LongHair);
@@ -864,7 +901,8 @@ mod tests {
             let body = morpher
                 .wardrobe()
                 .dress(morpher.base(), &dressed(&[Garment::LongHair]));
-            assert_eq!(body.body, *morpher.base());
+            let bald = morpher.wardrobe().dress(morpher.base(), &dressed(&[]));
+            assert_eq!(body.body, bald.body);
         }
     }
 

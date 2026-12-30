@@ -30,6 +30,8 @@ const HEM_FROM: f32 = 0.5;
 /// Where glasses begin to bend inwards.
 const BEHIND_EARS: f32 = 0.045;
 
+const LOWER_TEETH: f32 = 0.007;
+
 /// Positions in `base.obj` that garments hang on but the figure does not show.
 pub struct Helpers(Vec<usize>);
 
@@ -205,6 +207,8 @@ fn shift(garment: Garment, [x, y, z]: [f32; 3]) -> [f32; 2] {
         Garment::Kimono => [0.0, HEM * below],
         // The ends of the temples stay below the hair.
         Garment::ThickRim => [-x.signum() * 0.4 * (BEHIND_EARS - z).max(0.0), 0.0],
+        // A smile shows the upper teeth, not the lower ones.
+        _ if garment.slot() == Slot::Teeth => [0.0, -LOWER_TEETH],
         _ => [0.0; 2],
     }
 }

@@ -1,7 +1,8 @@
 //! Checks the export in a real program: Blender without its interface.
 
 use character_core::{
-    Character, Garment, Morpher, Param, animation::Motion, character::Side, mesh::bounds,
+    Character, Garment, Morpher, Param, animation::Motion, character::Side,
+    expression::EXPRESSIONS, mesh::bounds,
 };
 use serde_json::Value;
 use std::process::Command;
@@ -48,20 +49,21 @@ fn check(character: &Character, name: &str) {
     let morpher = Morpher::embedded().unwrap();
     let report = import(&morpher, character, name);
     let figure = morpher.figure(character);
-    let base = morpher.base();
+    let base = &morpher
+        .wardrobe()
+        .dress(morpher.base(), &character.outfit)
+        .body;
+    let parts = base.parts.iter().filter(|p| p.triangle_count > 0).count();
 
     let (low, high) = bounds(&figure.positions);
     assert_close(&report["low"], &low, "lower corner");
     assert_close(&report["high"], &high, "upper corner");
     assert!(report["rest_error"].as_f64().unwrap() < 1e-4);
     assert_eq!(report["triangles"], base.triangles.len());
-    assert_eq!(
-        report["materials"].as_array().unwrap().len(),
-        base.parts.len()
-    );
+    assert_eq!(report["materials"].as_array().unwrap().len(), parts);
     // All parts of the body share the texture.
     let textures = report["textures"].as_array().unwrap();
-    assert_eq!(textures.len(), base.parts.len());
+    assert_eq!(textures.len(), parts);
     for size in textures {
         assert_eq!(*size, serde_json::json!([2048, 2048]));
     }
@@ -104,6 +106,31 @@ fn check(character: &Character, name: &str) {
     assert!(report["foot_back"].as_f64().unwrap() < -0.1);
 }
 
+/// The figure shows its expression, and shape keys lead to all others.
+fn check_expression() {
+    let morpher = Morpher::embedded().unwrap();
+    let mut character = Character::default();
+    let happy = EXPRESSIONS.iter().find(|e| e.id == "Happy").unwrap();
+    character.express(happy, 0.8);
+    let report = import(&morpher, &character, "expression");
+    character.relax();
+    let expected = morpher.figure(&character).positions;
+    let arrived: Vec<[f32; 3]> = serde_json::from_value(report["neutral"].clone()).unwrap();
+    for point in &arrived {
+        let same = |p: &[f32; 3]| (0..3).all(|i| (p[i] - point[i]).abs() < 2e-4);
+        assert!(expected.iter().any(same), "{point:?}");
+    }
+    let number = |name: &str, key: &str| report["faces"][name][key].as_f64().unwrap();
+    // Eyelids move by about their opening, and only on the chosen side.
+    assert!((0.004..0.03).contains(&number("Blink", "most")));
+    assert!((0.01..0.08).contains(&number("Surprised", "most")));
+    assert!(number("Blink", "right") < -0.02 && number("EyeClosedLeft", "right") > 0.0);
+    let head = 0.8 * morpher.figure(&Character::default()).positions[0][1];
+    assert!(number("Surprised", "low") > f64::from(head));
+    let keys = report["shape_keys"].as_object().unwrap();
+    assert!(keys.values().all(|n| *n == 44), "{keys:?}");
+}
+
 fn check_dressed() {
     let morpher = Morpher::embedded().unwrap();
     let mut character = Character::default();
@@ -118,7 +145,7 @@ fn check_dressed() {
     }
     let report = import(&morpher, &character, "dressed");
     let garments = report["garments"].as_object().unwrap();
-    assert_eq!(garments.len(), worn.len() + 2, "{garments:?}");
+    assert_eq!(garments.len(), worn.len() + 3, "{garments:?}");
     let number = |name: &str, key: &str| garments[name][key].as_f64().unwrap();
     for garment in worn {
         let size = serde_json::json!([[512, 512]]);
@@ -154,6 +181,7 @@ fn blender_reads_the_export() {
     extreme.set_side(Param::ThighFat, Side::Left, 1.0);
     std::thread::scope(|scope| {
         scope.spawn(check_dressed);
+        scope.spawn(check_expression);
         scope.spawn(|| check(&Character::default(), "neutral"));
         scope.spawn(|| check(&extreme, "extreme"));
     });

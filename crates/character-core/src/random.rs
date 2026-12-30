@@ -2,6 +2,7 @@
 
 use crate::{
     Character, Eyes, Garment, Look, Param, Region, Side, Slot,
+    expression::EXPRESSIONS,
     look::{EyeKind, SKIN_TONES},
 };
 
@@ -56,6 +57,13 @@ impl Character {
 }
 
 impl Character {
+    /// A random expression, from slight to strong.
+    pub fn randomize_expression(&mut self, seed: u64) {
+        let mut random = Random(seed);
+        let expression = random.choose(EXPRESSIONS);
+        self.express(expression, 0.5 + 0.5 * random.unit());
+    }
+
     /// Puts on hair, clothes and shoes in colours that suit them, and sometimes a
     /// beard, a hat or glasses. Eyebrows and eyelashes stay.
     pub fn randomize_outfit(&mut self, seed: u64) {

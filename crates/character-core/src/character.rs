@@ -26,6 +26,9 @@ pub enum Region {
     Chin,
     Ears,
     Neck,
+    /// Expressions of the upper and the lower half of the face.
+    Gaze,
+    Lips,
     Motion,
 }
 
@@ -50,6 +53,7 @@ impl Region {
         Self::Ears,
         Self::Neck,
     ];
+    pub const EXPRESSION: &'static [Self] = &[Self::Gaze, Self::Lips];
     pub const MOTION: &'static [Self] = &[Self::Motion];
 
     pub fn label(self, language: Language) -> &'static str {
@@ -70,6 +74,8 @@ impl Region {
             Self::Chin => ("Chin and jaw", "Kinn und Kiefer"),
             Self::Ears => ("Ears", "Ohren"),
             Self::Neck => ("Neck", "Hals"),
+            Self::Gaze => ("Eyes and brows", "Augen und Brauen"),
+            Self::Lips => ("Mouth and nose", "Mund und Nase"),
             Self::Motion => ("Style", "Stil"),
         };
         language.pick(english, german)
@@ -210,6 +216,22 @@ params! {
     Posture,         Motion,    "Posture",           "Haltung",           0.0;
     Bounce,          Motion,    "Bounce",            "Federung",          0.0;
     HipSway,         Motion,    "Hip sway",          "Hüftschwung",       0.0;
+    Eyelids,         Gaze,      "Closed – wide",     "Zu – Aufgerissen",               0.0;
+    Squint,          Gaze,      "Squint",            "Zukneifen",         0.0;
+    BrowsRaise,      Gaze,      "Lowered – raised",  "Gesenkt – Gehoben",             0.0;
+    BrowsInner,      Gaze,      "Inner brows up",    "Brauen innen hoch", 0.0;
+    BrowsOuter,      Gaze,      "Outer brows up",    "Brauen außen hoch", 0.0;
+    MouthOpen,       Lips,      "Open mouth",        "Mund öffnen",       0.0;
+    Smile,           Lips,      "Sad – smiling",     "Traurig – Lächelnd",           0.0;
+    MouthStretch,    Lips,      "Pursed – wide",     "Spitz – Breit",          0.0;
+    LipsPart,        Lips,      "Pressed – parted",  "Gepresst – Offen",              0.0;
+    MouthRound,     Lips,      "Round mouth",       "Runder Mund",                 0.0;
+    UpperLipRaise,   Lips,      "Upper teeth",       "Obere Zähne",           0.0;
+    LowerLipDrop,    Lips,      "Lower teeth",       "Untere Zähne",       0.0;
+    Pout,            Lips,      "Pout",              "Schmollen",         0.0;
+    LipsRaise,       Lips,      "Whine",             "Jammern",               0.0;
+    NoseWrinkle,     Lips,      "Wrinkle nose",      "Nase rümpfen",      0.0;
+    NeckTension,     Lips,      "Tense neck",        "Hals anspannen",    0.0;
 }
 
 /// All slider values of a figure, its colours and what it wears.
@@ -271,8 +293,11 @@ impl Character {
         }
     }
 
+    /// Whether both sides of the figure are the same, not counting its expression.
     pub fn is_symmetric(&self) -> bool {
-        self.values.iter().all(|[left, right]| left == right)
+        let shape = |param: &&Param| !Region::EXPRESSION.contains(&param.region());
+        let mut params = Param::ALL.iter().filter(shape);
+        params.all(|&param| self.get(param, Side::Left) == self.get(param, Side::Right))
     }
 
     pub fn reset_region(&mut self, region: Region) {
@@ -291,12 +316,12 @@ impl Character {
     }
 }
 
-/// Clamps to −1 to 1; invalid numbers become the default value.
+/// Clamps to the range of the slider; invalid numbers become the default value.
 fn sanitize(param: Param, value: f32) -> f32 {
     if value.is_nan() {
         param.default_value()
     } else {
-        value.clamp(-1.0, 1.0)
+        value.clamp(param.lowest(), 1.0)
     }
 }
 
@@ -330,7 +355,13 @@ mod tests {
     fn every_slider_is_reachable() {
         for &param in Param::ALL {
             let region = param.region();
-            let places = [Region::BODY, Region::FACE, Region::MOTION].concat();
+            let places = [
+                Region::BODY,
+                Region::FACE,
+                Region::EXPRESSION,
+                Region::MOTION,
+            ]
+            .concat();
             assert_eq!(
                 places.iter().filter(|r| **r == region).count(),
                 1,

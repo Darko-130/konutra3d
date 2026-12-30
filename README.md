@@ -4,10 +4,10 @@
 
 A desktop app for Linux (Wayland and X11) for shaping 3D human characters. It
 offers sliders for body and face, direct shaping with the mouse, skin and eyes, hair and
-clothes, presets, random figures, motions, undo, saving and loading, and GLB export with a skeleton. The
+clothes, facial expressions, presets, random figures, motions, undo, saving and loading, and GLB export with a skeleton. The
 user interface is available in English and German.
 
-Status: **milestone 11**.
+Status: **milestone 12**.
 
 ![Eight very different figures side by side](docs/figures.jpg)
 
@@ -17,7 +17,8 @@ Status: **milestone 11**.
 |---|---|
 | ![Body tab with sliders](docs/body.png) | ![Face tab with a close-up of the head](docs/face.png) |
 | ![Look tab with skin tones and eyes](docs/look.png) | ![Clothes tab with a dressed figure](docs/clothes.png) |
-| ![Motion tab with a running figure](docs/motion.png) | ![Menu that lets AI agents in](docs/agents.png) |
+| ![Expression tab with a laughing figure](docs/expression.png) | ![Motion tab with a running figure](docs/motion.png) |
+| ![Menu that lets AI agents in](docs/agents.png) | |
 
 ## AppImage
 
@@ -81,14 +82,14 @@ All shortcuts at a glance: [SHORTCUTS.md](SHORTCUTS.md)
 
 | Input | Effect |
 |---|---|
-| Left-drag on the body | Shape the highlighted zone; a hint names the sliders |
+| Left-drag on the body | Shape the highlighted zone; a hint names the sliders. Not in “Expression” and “Motion” |
 | Left-drag beside it, or right-drag | Rotate |
 | Middle-drag or Shift + drag | Pan |
 | Mouse wheel | Zoom |
 | `1`–`7` | Full body, face, upper body, legs, side, back, face profile |
-| “Body” / “Face” / “Look” / “Clothes” / “Motion” | Switch between the tabs; the camera follows |
+| “Body” / “Face” / “Look” / “Clothes” / “Expression” / “Motion” | Switch between the tabs; the camera follows |
 | “Presets” | Use one of nine ready-made figures |
-| “Random” | Randomise the whole figure, only the body, only the face, only skin and eyes or only the clothes |
+| “Random” | Randomise the whole figure, only the body, only the face, only the expression, only skin and eyes or only the clothes |
 | Drag a slider | Change the shape; numbers can also be typed in |
 | Double-click a slider name | Reset the slider |
 | `Space` in the “Motion” tab | Pause and resume |
@@ -136,7 +137,8 @@ connection switched on.
 | Tool | Purpose |
 |---|---|
 | `get_figure`, `list_options` | Read the figure and everything that can be set |
-| `change_figure`, `apply_preset`, `randomize`, `reset_figure` | Shape, look and clothes |
+| `change_figure`, `apply_preset`, `randomize`, `reset_figure` | Shape, look, clothes and single movements of the face |
+| `set_expression` | Ready-made expressions |
 | `undo`, `redo` | Take back and repeat steps |
 | `set_view`, `take_picture` | Camera, motions, and pictures for the agent |
 | `open_figure`, `save_figure`, `export_glb` | Files |
@@ -152,11 +154,11 @@ for first.
 
 The “Look” tab offers 8 skin tones and any other colour for skin and lips, 51 kinds
 of eyes (natural, animal, fantasy, anime and toon; one of them in any colour), 12
-kinds of eyebrows and 3 of eyelashes. A new skin tone also sets a matching colour
+kinds of eyebrows, 3 of eyelashes and 4 of teeth. A new skin tone also sets a matching colour
 for the lips. Presets keep the look.
 
 Exports contain skin, eyes and mouth as one texture of 2048 × 2048 pixels.
-Eyebrows and eyelashes are separate objects.
+Eyebrows, eyelashes and teeth are separate objects.
 
 **20 of the eyes are licensed under CC BY.** Whoever publishes a figure with them has
 to name their author. The editor shows whom to name, and exports hold the same line
@@ -202,6 +204,46 @@ Both exports contain what the figure wears as separate objects on the same
 skeleton, each with its own material and a grey texture that is multiplied by the
 chosen colour. “Clothes” and “Colours” do not affect the export.
 
+## Expressions
+
+![A neutral face and eleven expressions](docs/expressions.jpg)
+
+The “Expression” tab offers 13 ready-made expressions and a slider for their
+strength. 16 sliders for eyelids, eyebrows, mouth and nose refine them or make new
+ones, also per side if “Symmetric” is off. Beards, eyebrows and eyelashes follow.
+The expression belongs to the figure and is saved with it.
+
+In the “Motion” tab the figure blinks by itself; “Blink” switches this off.
+
+Both exports show the figure with its current expression. They also contain all others
+as shape keys, which Godot calls blend shapes. At 1 each of them replaces the
+current expression; at 0 it does nothing:
+
+- the 13 ready-made ones under their English names, such as `Happy` or `Angry`
+- `Neutral` and `Blink`
+- single movements, such as `MouthOpen`, `MouthSmile`, `EyeClosedLeft` or
+  `BrowUpRight`
+
+Export a neutral face if you want to add several of them up in a game. Body,
+eyebrows, eyelashes, teeth and beard are separate objects and have to be set
+together. The motions do not contain blinking, because they would then override
+your own expressions. In Godot it works like this:
+
+```gdscript
+# Body, eyebrows, eyelashes, teeth and beard change together.
+func express(strength: float, expression: String, figure: Node) -> void:
+	for mesh: MeshInstance3D in figure.find_children("*", "MeshInstance3D"):
+		var index := mesh.find_blend_shape_by_name(expression)
+		if index >= 0:
+			mesh.set_blend_shape_value(index, strength)
+
+
+func blink(figure: Node) -> void:
+	var tween := create_tween()
+	tween.tween_method(express.bind("Blink", figure), 0.0, 1.0, 0.08)
+	tween.tween_method(express.bind("Blink", figure), 1.0, 0.0, 0.16)
+```
+
 ## Motions
 
 ![Walking, running, crouching, sitting and waving](docs/motions.jpg)
@@ -234,8 +276,8 @@ Interface texts are written in both languages side by side, as in
 ## File format
 
 Figures are stored as versioned JSON. Every slider has a fixed name and a value
-from −1 to 1; paired sliders have `left` and `right` from the figure's point of
-view. Colours and eyes are stored in `look`, clothes, eyebrows and eyelashes in `outfit` with a
+from −1 to 1, some expressions from 0 to 1; paired sliders have `left` and `right` from the figure's point of
+view. Colours and eyes are stored in `look`, clothes, eyebrows, eyelashes and teeth in `outfit` with a
 name and colour for each slot. Numbers are stored without loss, so a loaded figure is exactly the saved one.
 The editor rejects files with an unknown version. Files do not depend on the
 language of the interface.
@@ -248,9 +290,10 @@ language of the interface.
 
 The file contains the figure in its rest pose with normals and UVs, in metres, Y up,
 facing +Z. Topology, UVs and bones are the same for every figure that
-wears the same clothes. The joints of the
+wears the same clothes. Expressions are included as
+[shape keys](#expressions). The joints of the
 163 bones (including fingers, toes and face) move with the proportions. Each vertex
-is attached to at most four bones. Body, eyes, teeth and tongue have separate grey
+is attached to at most four bones. Body, eyes and tongue have separate
 materials.
 
 For every bone, Y points to the next joint, and it bends around X.
@@ -280,7 +323,7 @@ cargo test
 cargo clippy --all-targets
 ```
 
-If `blender` is installed, one test imports the export there and bends a knee.
+If `blender` is installed, one test imports the export there, bends a knee and changes the expression.
 Without Blender it is skipped. On Ubuntu, Blender also needs `python3-numpy` for
 this. Another test checks the import in Godot if `godot` is in the path.
 
@@ -306,7 +349,7 @@ line in their metadata (`asset.extras.credit`).
 
 ## Assets
 
-`assets/base_mesh.bin` (base mesh `hm08`), `assets/targets.bin` (470 morph targets)
+`assets/base_mesh.bin` (base mesh `hm08`), `assets/targets.bin` (499 morph targets)
 and `assets/skeleton.bin` (skeleton and weights) come from
 [MakeHuman](https://github.com/makehumancommunity/makehuman), commit
 `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`, files
@@ -320,7 +363,7 @@ Body, eyes, teeth and tongue are included. The helper geometry for clothes and h
 is only used to fit garments; child and genital targets are left out. The targets in use are listed in
 `crates/character-core/src/morph.rs`. 
 
-Hair, clothes and shoes (`assets/wardrobe.bin`, `assets/garments/`) come from
+Hair, clothes, shoes and teeth (`assets/wardrobe.bin`, `assets/garments/`) come from
 MakeHuman 1.1.1 and from asset packs of the MakeHuman community. The files of
 MakeHuman 1.1.1 from 2016 still name the AGPL; MakeHuman has since released them
 under CC0 1.0. Authors, licences and details are in

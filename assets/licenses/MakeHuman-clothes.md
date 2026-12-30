@@ -1,4 +1,4 @@
-# Origin of hair, clothes, shoes, eyebrows and eyelashes
+# Origin of hair, clothes, shoes, eyebrows, eyelashes and teeth
 
 `assets/wardrobe.bin` and `assets/garments/*.png` are made from the hair and
 clothes that MakeHuman 1.1.1 comes with. They were taken from the Debian/Ubuntu
@@ -12,9 +12,12 @@ and their textures, under CC0 1.0. This is stated in `LICENSE.md` of
 `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`. Konutra3D uses them under CC0 1.0; the
 text is in `MakeHuman-CC0-1.0.md`.
 
+The four sets of teeth (`NaturalTeeth`, `EvenTeeth`, `LargeTeeth`, `UnevenTeeth`)
+come from the same package, folder `teeth`.
+
 Changes: suits were split into single garments, textures were turned into
 neutral grey ones of 512 × 512 pixels, and skin hidden below the garments was
-recalculated.
+recalculated. The teeth sit 7 mm lower, so that a smile shows the upper ones.
 
 ## From the asset packs of the community
 

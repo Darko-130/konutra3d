@@ -43,6 +43,17 @@ func _init() -> void:
 			index = profile.find_bone(profile.get_bone_parent(index))
 		var actual := skeleton.get_bone_global_rest(bone).basis.get_rotation_quaternion()
 		deviation = maxf(deviation, actual.angle_to(expected.get_rotation_quaternion()))
+	var face := {}
+	for index in mesh.mesh.get_blend_shape_count():
+		var title: String = mesh.mesh.get_blend_shape_name(index)
+		face[title] = {
+			"strength": mesh.get_blend_shape_value(index),
+			"motion": farthest(mesh.mesh, index),
+		}
+	var moving := []
+	for garment: MeshInstance3D in meshes:
+		if garment.mesh.get_blend_shape_count() > 0:
+			moving.append(garment.name)
 	var rest := measure_all(skeleton, outside)
 	var player: AnimationPlayer = figure.find_children("*", "AnimationPlayer")[0]
 	var animations := {}
@@ -75,9 +86,22 @@ func _init() -> void:
 		"toes": rest.toes,
 		"animations": animations,
 		"garments": garments,
+		"face": face,
+		"moving": moving,
 	}))
 	figure.free()
 	quit()
+
+
+# How far an expression moves the skin at most.
+func farthest(mesh: ArrayMesh, shape: int) -> float:
+	var points: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var changed: PackedVector3Array = mesh.surface_get_blend_shape_arrays(0)[shape][Mesh.ARRAY_VERTEX]
+	var normalized := mesh.blend_shape_mode == Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	var most := 0.0
+	for i in points.size():
+		most = maxf(most, points[i].distance_to(changed[i]) if normalized else changed[i].length())
+	return most
 
 
 func pose(skeleton: Skeleton3D, animation: Animation, time: float) -> void:

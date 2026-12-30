@@ -3,6 +3,7 @@
 pub mod animation;
 pub mod asset;
 pub mod character;
+pub mod expression;
 pub mod file;
 pub mod history;
 mod language;
@@ -18,6 +19,7 @@ pub mod wardrobe;
 pub mod zones;
 
 pub use character::{Character, Param, Region, Side};
+pub use expression::Expression;
 pub use history::History;
 pub use language::Language;
 pub use look::{Eyes, Look};

@@ -172,7 +172,7 @@ fn spawn_character(
 }
 
 /// What is visible of the figure.
-fn shown(figure: &Figure, visible: &Visible) -> Character {
+pub fn shown(figure: &Figure, visible: &Visible) -> Character {
     let mut character = figure.0.clone();
     if !visible.clothes {
         character.outfit = character.outfit.undressed();
@@ -358,7 +358,11 @@ fn garment_material(garment: Garment, images: &mut Assets<Image>) -> StandardMat
         },
         double_sided: true,
         cull_mode: None,
-        perceptual_roughness: 0.9,
+        perceptual_roughness: if garment.slot() == Slot::Teeth {
+            0.3
+        } else {
+            0.9
+        },
         reflectance: 0.25,
         ..default()
     }

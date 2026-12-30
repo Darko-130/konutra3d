@@ -3,8 +3,8 @@
 *[English](README.md)*
 
 Desktop-App für Linux (Wayland und X11), mit der sich menschliche 3D-Charaktere
-formen lassen. Stand: **Meilenstein 11** –
-Regler für Körper und Gesicht, direktes Formen mit der Maus, Haut und Augen, Haare und Kleidung, Vorlagen,
+formen lassen. Stand: **Meilenstein 12** –
+Regler für Körper und Gesicht, direktes Formen mit der Maus, Haut und Augen, Haare und Kleidung, Gesichtsausdrücke, Vorlagen,
 Zufallsfiguren, Bewegungen, Undo, Speichern, Laden und GLB-Export mit Skelett.
 Die Oberfläche gibt es auf Englisch und Deutsch.
 
@@ -16,7 +16,8 @@ Die Oberfläche gibt es auf Englisch und Deutsch.
 |---|---|
 | ![Reiter „Körper“ mit Reglern](docs/body.png) | ![Reiter „Gesicht“ mit Nahansicht des Kopfes](docs/face.png) |
 | ![Reiter „Look“ mit Hauttönen und Augen](docs/look.png) | ![Reiter „Kleidung“ mit angezogener Figur](docs/clothes.png) |
-| ![Reiter „Bewegung“ mit rennender Figur](docs/motion.png) | ![Menü, das KI-Agenten erlaubt](docs/agents.png) |
+| ![Reiter „Mimik“ mit lachender Figur](docs/expression.png) | ![Reiter „Bewegung“ mit rennender Figur](docs/motion.png) |
+| ![Menü, das KI-Agenten erlaubt](docs/agents.png) | |
 
 ## AppImage
 
@@ -81,14 +82,14 @@ Alle Tastenkürzel auf einen Blick: [SHORTCUTS.de.md](SHORTCUTS.de.md)
 
 | Eingabe | Wirkung |
 |---|---|
-| Am Körper links ziehen | Die eingefärbte Zone formen; ein Hinweis nennt die Regler |
+| Am Körper links ziehen | Die eingefärbte Zone formen; ein Hinweis nennt die Regler. Nicht in „Mimik“ und „Bewegung“ |
 | Daneben links ziehen oder rechts ziehen | Drehen |
 | Mitte ziehen oder Umschalt + ziehen | Verschieben |
 | Mausrad | Zoomen |
 | `1`–`7` | Ganzer Körper, Gesicht, Oberkörper, Beine, Seite, Rücken, Gesichtsprofil |
-| „Körper“ / „Gesicht“ / „Look“ / „Kleidung“ / „Bewegung“ | Reiter wechseln, die Kamera fährt mit |
+| „Körper“ / „Gesicht“ / „Look“ / „Kleidung“ / „Mimik“ / „Bewegung“ | Reiter wechseln, die Kamera fährt mit |
 | „Vorlagen“ | Eine von neun fertigen Figuren übernehmen |
-| „Zufall“ | Ganze Figur, nur Körper, nur Gesicht, nur Haut und Augen oder nur Kleidung würfeln |
+| „Zufall“ | Ganze Figur, nur Körper, nur Gesicht, nur Gesichtsausdruck, nur Haut und Augen oder nur Kleidung würfeln |
 | „Farben“ aus | Graue Knetfigur ohne Augenbrauen und Wimpern, nur im Editor |
 | „Kleidung“ aus | Haare und Kleidung im Editor ausblenden, etwa beim Formen |
 | Regler ziehen | Form ändern; Zahlen lassen sich auch eintippen |
@@ -137,7 +138,8 @@ benutzt. Die Verbindung ist dabei schon eingeschaltet.
 | Werkzeug | Zweck |
 |---|---|
 | `get_figure`, `list_options` | Figur und alle Einstellmöglichkeiten lesen |
-| `change_figure`, `apply_preset`, `randomize`, `reset_figure` | Form, Look und Kleidung |
+| `change_figure`, `apply_preset`, `randomize`, `reset_figure` | Form, Look, Kleidung und einzelne Bewegungen des Gesichts |
+| `set_expression` | Fertige Gesichtsausdrücke |
 | `undo`, `redo` | Schritte zurücknehmen und wiederholen |
 | `set_view`, `take_picture` | Kamera, Bewegungen und Bilder für den Agenten |
 | `open_figure`, `save_figure`, `export_glb` | Dateien |
@@ -153,11 +155,11 @@ zusätzlichen Bestätigung im Aufruf; sie sind angewiesen, dich vorher zu fragen
 
 Der Reiter „Look“ bietet 8 Hauttöne und jede andere Farbe für Haut und Lippen, 51
 Arten von Augen (natürlich, Tiere, Fantasie, Anime und Comic; eine davon in jeder
-Farbe), 12 Arten von Augenbrauen und 3 von Wimpern. Ein neuer Hautton setzt auch
+Farbe), 12 Arten von Augenbrauen, 3 von Wimpern und 4 von Zähnen. Ein neuer Hautton setzt auch
 eine passende Lippenfarbe. Vorlagen behalten den Look.
 
 Exporte enthalten Haut, Augen und Mund als eine Textur mit 2048 × 2048 Pixeln.
-Augenbrauen und Wimpern sind eigene Objekte.
+Augenbrauen, Wimpern und Zähne sind eigene Objekte.
 
 **20 der Augen stehen unter CC BY.** Wer eine Figur damit veröffentlicht, muss ihren
 Urheber nennen. Der Editor zeigt an, wen, und Exporte enthalten dieselbe Zeile im
@@ -204,6 +206,46 @@ Beide Exporte enthalten die Kleidung als eigene Objekte am selben Skelett, jewei
 mit eigenem Material und einer grauen Textur, die mit der gewählten Farbe
 multipliziert wird. „Kleidung“ und „Farben“ haben auf den Export keinen Einfluss.
 
+## Mimik
+
+![Ein neutrales Gesicht und elf Ausdrücke](docs/expressions.jpg)
+
+Der Reiter „Mimik“ bietet 13 fertige Gesichtsausdrücke und einen Regler für ihre
+Stärke. 16 Regler für Lider, Brauen, Mund und Nase verfeinern sie oder ergeben neue,
+ohne „Symmetrisch“ auch für jede Seite einzeln. Bart, Augenbrauen und Wimpern gehen
+mit. Der Ausdruck gehört zur Figur und wird mit ihr gespeichert.
+
+Im Reiter „Bewegung“ blinzelt die Figur von selbst; „Blinzeln“ schaltet das ab.
+
+Beide Exporte zeigen die Figur mit ihrem aktuellen Ausdruck. Zusätzlich enthalten sie
+alle anderen als Formschlüssel (Shape Keys), in Godot Blend Shapes genannt. Bei 1
+ersetzt jeder davon den aktuellen Ausdruck, bei 0 bewirkt er nichts:
+
+- die 13 fertigen unter ihren englischen Namen, etwa `Happy` oder `Angry`
+- `Neutral` und `Blink`
+- einzelne Bewegungen, etwa `MouthOpen`, `MouthSmile`, `EyeClosedLeft` oder
+  `BrowUpRight`
+
+Wer im Spiel mehrere davon zusammenzählen will, exportiert am besten ein neutrales
+Gesicht. Körper, Augenbrauen, Wimpern, Zähne und Bart sind eigene Objekte und müssen
+gemeinsam eingestellt werden. Die Bewegungen enthalten kein Blinzeln, denn sonst
+würden sie eigene Ausdrücke überschreiben. In Godot geht es so:
+
+```gdscript
+# Körper, Augenbrauen, Wimpern, Zähne und Bart ändern sich gemeinsam.
+func express(strength: float, expression: String, figure: Node) -> void:
+	for mesh: MeshInstance3D in figure.find_children("*", "MeshInstance3D"):
+		var index := mesh.find_blend_shape_by_name(expression)
+		if index >= 0:
+			mesh.set_blend_shape_value(index, strength)
+
+
+func blink(figure: Node) -> void:
+	var tween := create_tween()
+	tween.tween_method(express.bind("Blink", figure), 0.0, 1.0, 0.08)
+	tween.tween_method(express.bind("Blink", figure), 1.0, 0.0, 0.16)
+```
+
 ## Bewegungen
 
 ![Gehen, Rennen, Hocken, Sitzen und Winken](docs/motions.jpg)
@@ -234,7 +276,7 @@ rutschen die Füße nicht. In Godot laufen alle außer `Jump` als Schleife.
 ## Dateiformat
 
 Figuren liegen als versioniertes JSON vor. Jeder Regler steht mit einem Wert von
-−1 bis 1 unter festem Namen, paarige Regler mit `left` und `right` aus Sicht der
+−1 bis 1 (manche der Mimik von 0 bis 1) unter festem Namen, paarige Regler mit `left` und `right` aus Sicht der
 Figur. Die Zahlen sind verlustfrei, eine geladene Figur entspricht also exakt der
 gespeicherten. Dateien mit unbekannter Version lehnt der Editor ab.
 Die Sprache der Oberfläche spielt für die Dateien keine Rolle.
@@ -247,10 +289,11 @@ Die Sprache der Oberfläche spielt für die Dateien keine Rolle.
 
 Die Datei enthält die Figur in Ruhehaltung mit Normalen und UVs, in Metern, Y nach
 oben, Blick nach +Z. Topologie, UVs und Knochen sind bei jeder Figur mit
-gleicher Kleidung gleich. Die
+gleicher Kleidung gleich. Gesichtsausdrücke sind als
+[Formschlüssel](#mimik) enthalten. Die
 Gelenke der 163 Knochen (auch Finger, Zehen und Gesicht) wandern mit den
-Proportionen. Jeder Punkt hängt an höchstens vier Knochen. Körper, Augen, Zähne
-und Zunge haben eigene graue Materialien.
+Proportionen. Jeder Punkt hängt an höchstens vier Knochen. Körper, Augen
+und Zunge haben eigene Materialien.
 
 Bei jedem Knochen zeigt Y zum nächsten Gelenk, gebeugt wird um X.
 
@@ -280,7 +323,8 @@ cargo test
 cargo clippy --all-targets
 ```
 
-Ist `blender` installiert, liest ein Test den Export dort ein und beugt ein Knie.
+Ist `blender` installiert, liest ein Test den Export dort ein, beugt ein Knie
+und ändert den Gesichtsausdruck.
 Ohne Blender wird er übersprungen. Unter Ubuntu braucht Blender dafür auch
 `python3-numpy`. Ebenso prüft ein Test den Import in Godot, wenn `godot` im Pfad
 liegt.
@@ -308,7 +352,7 @@ Zeile auf Englisch in ihren Metadaten (`asset.extras.credit`).
 
 ## Assets
 
-`assets/base_mesh.bin` (Basismesh `hm08`), `assets/targets.bin` (470
+`assets/base_mesh.bin` (Basismesh `hm08`), `assets/targets.bin` (499
 Morph-Targets) und `assets/skeleton.bin` (Skelett und Gewichte) stammen von
 [MakeHuman](https://github.com/makehumancommunity/makehuman), Commit
 `a8bc2d54ff0ac92e78ff71431b1023eda42bf482`, Dateien
@@ -322,7 +366,7 @@ unter AGPL und wird hier nicht verwendet.
 nur zum Anpassen der Kleidung; Kinder- und Genital-Targets entfallen. Welche Targets
 benutzt werden, steht in `crates/character-core/src/morph.rs`. 
 
-Haare, Kleidung und Schuhe (`assets/wardrobe.bin`, `assets/garments/`) stammen aus
+Haare, Kleidung, Schuhe und Zähne (`assets/wardrobe.bin`, `assets/garments/`) stammen aus
 MakeHuman 1.1.1 und aus Paketen der MakeHuman-Community. In den Dateien von
 MakeHuman 1.1.1 aus dem Jahr 2016 steht noch die AGPL; inzwischen hat MakeHuman
 sie unter CC0 1.0 freigegeben. Urheber, Lizenzen und Einzelheiten stehen in

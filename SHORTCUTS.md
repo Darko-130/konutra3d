@@ -44,7 +44,7 @@ Use the number row above the letters. The number pad does not work for this.
 
 | Input | What it does |
 |---|---|
-| Left-drag on the body | Shape the highlighted zone, in all tabs except “Motion” |
+| Left-drag on the body | Shape the highlighted zone, in all tabs except “Expression” and “Motion” |
 | Left-drag beside the body | Rotate the view |
 | Right-drag | Rotate the view, also when starting on the body |
 | Middle-drag | Pan the view |
@@ -52,7 +52,7 @@ Use the number row above the letters. The number pad does not work for this.
 | Mouse wheel | Zoom in and out |
 | Double-click a slider name | Reset this slider |
 
-In the “Motion” tab, left-dragging on the body rotates the view too.
+In the “Expression” and “Motion” tabs, left-dragging on the body rotates the view too.
 
 ## Good to know
 

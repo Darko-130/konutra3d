@@ -3,8 +3,8 @@
 use super::{Editor, Outcome};
 use crate::{camera::ViewPreset, document::Message, ui::Tab};
 use character_core::{
-    Character, Eyes, Garment, Language, Param, Region, Slot, animation::Motion, file,
-    look::EyeKind, presets::PRESETS,
+    Character, Eyes, Garment, Language, Param, Region, Slot, animation::Motion,
+    expression::EXPRESSIONS, file, look::EyeKind, presets::PRESETS,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -28,7 +28,8 @@ this on to the user, and also that published figures must credit Konutra3D.";
 const EN: Language = Language::English;
 
 /// Parts of the figure that can be rerolled.
-const PARTS: [&str; 5] = ["Whole", "Body", "Face", "Look", "Clothes"];
+const PARTS: [&str; 6] = ["Whole", "Body", "Face", "Expression", "Look", "Clothes"];
+const NEUTRAL: &str = "Neutral";
 const REST: &str = "None";
 
 fn definition(name: &str, title: &str, description: &str, properties: Value) -> Value {
@@ -77,6 +78,8 @@ pub fn definitions() -> Vec<Value> {
     });
     let side = json!({ "type": "number", "minimum": -1, "maximum": 1 });
     let presets: Vec<_> = PRESETS.iter().map(|preset| preset.name(EN)).collect();
+    let expressions = EXPRESSIONS.iter().map(|expression| expression.id);
+    let expressions: Vec<_> = [NEUTRAL].into_iter().chain(expressions).collect();
     let motions = Motion::ALL.map(Motion::id);
     let motions: Vec<_> = [REST].into_iter().chain(motions).collect();
     vec![
@@ -102,7 +105,8 @@ pub fn definitions() -> Vec<Value> {
             json!({
                 "values": {
                     "type": "object",
-                    "description": "Sliders from -1 to 1, such as {\"Weight\": 0.3}. Sliders \
+                    "description": "Sliders from -1 to 1, such as {\"Weight\": 0.3}; some \
+                        expressions start at 0. Sliders \
                         with sides take one number for both, or {\"left\": …, \"right\": …}. \
                         Gender: -1 female to 1 male. Age: -1 is 25 years, 1 is 90 years.",
                     "additionalProperties": {
@@ -143,14 +147,31 @@ pub fn definitions() -> Vec<Value> {
         definition_with(
             "apply_preset",
             "Apply a preset",
-            "Starts from a ready-made body and face. Look and clothes stay.",
+            "Starts from a ready-made body and face with a neutral expression. Look and \
+             clothes stay.",
             json!({ "preset": { "type": "string", "enum": presets } }),
             &["preset"],
+        ),
+        definition_with(
+            "set_expression",
+            "Set the expression",
+            "Gives the face a ready-made expression in place of the current one. Mix your own \
+             with the sliders in the groups “Expression” of change_figure.",
+            json!({
+                "expression": { "type": "string", "enum": expressions },
+                "strength": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "1 if not given",
+                },
+            }),
+            &["expression"],
         ),
         definition(
             "randomize",
             "Randomise",
-            "Rerolls the figure or a part of it. “Whole” keeps the clothes.",
+            "Rerolls the figure or a part of it. “Whole” keeps clothes and expression.",
             json!({
                 "part": { "type": "string", "enum": PARTS, "default": PARTS[0] },
                 "seed": {
@@ -245,6 +266,7 @@ fn options() -> Value {
     for (group, regions) in [
         ("Body", Region::BODY),
         ("Face", Region::FACE),
+        ("Expression", Region::EXPRESSION),
         ("Motion", Region::MOTION),
     ] {
         for &region in regions {
@@ -287,6 +309,7 @@ fn options() -> Value {
             .collect::<Vec<_>>(),
         "eyes_that_need_credit": credited.iter().map(|e| e.id()).collect::<Vec<_>>(),
         "presets": PRESETS.iter().map(|p| p.name(EN)).collect::<Vec<_>>(),
+        "expressions": EXPRESSIONS.iter().map(|e| e.id).collect::<Vec<_>>(),
         "motions": Motion::ALL.map(Motion::id),
         "views": ViewPreset::ALL.map(|(view, _)| view.id()),
     })
@@ -402,6 +425,21 @@ impl Editor<'_, '_> {
                 figure.look = character.look;
                 self.change(tool, figure)
             }
+            "set_expression" => {
+                let choices = EXPRESSIONS.iter().map(|e| (e.id, Some(e)));
+                let choices: Vec<_> = [(NEUTRAL, None)].into_iter().chain(choices).collect();
+                let expression = arguments.choice("expression", &choices)?;
+                let strength = arguments.get("strength", "a number from 0 to 1", |value| {
+                    value.as_f64().filter(|x| (0.0..=1.0).contains(x))
+                })?;
+                match expression.ok_or("“expression” is missing")? {
+                    Some(expression) => {
+                        character.express(expression, strength.unwrap_or(1.0) as f32);
+                    }
+                    None => character.relax(),
+                }
+                self.change(tool, character)
+            }
             "randomize" => {
                 let part = arguments.choice("part", &PARTS.map(|part| (part, part)))?;
                 let seed = arguments.get("seed", "a whole number from 0", Value::as_u64)?;
@@ -412,6 +450,7 @@ impl Editor<'_, '_> {
                 match part.unwrap_or(PARTS[0]) {
                     "Body" => character.randomize(Region::BODY, seed),
                     "Face" => character.randomize(Region::FACE, seed),
+                    "Expression" => character.randomize_expression(seed),
                     "Look" => character.randomize_look(seed),
                     "Clothes" => character.randomize_outfit(seed),
                     _ => {
@@ -548,7 +587,7 @@ mod tests {
     fn definitions_are_complete_and_unique() {
         let tools = definitions();
         let mut names: Vec<_> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names.len(), 13);
+        assert_eq!(names.len(), 14);
         for tool in &tools {
             assert_eq!(tool["inputSchema"]["type"], "object");
             for name in tool["inputSchema"]["required"].as_array().unwrap() {
@@ -557,7 +596,7 @@ mod tests {
         }
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 13);
+        assert_eq!(names.len(), 14);
     }
 
     #[test]

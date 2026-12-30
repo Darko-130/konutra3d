@@ -45,7 +45,7 @@ dafür nicht.
 
 | Eingabe | Was passiert |
 |---|---|
-| Links ziehen auf dem Körper | Eingefärbte Zone formen, in allen Reitern außer „Bewegung“ |
+| Links ziehen auf dem Körper | Eingefärbte Zone formen, in allen Reitern außer „Mimik“ und „Bewegung“ |
 | Links ziehen neben dem Körper | Ansicht drehen |
 | Rechts ziehen | Ansicht drehen, auch wenn du auf dem Körper beginnst |
 | Mit der mittleren Taste ziehen | Ansicht verschieben |
@@ -53,7 +53,7 @@ dafür nicht.
 | Mausrad | Hinein- und herauszoomen |
 | Doppelklick auf einen Reglernamen | Diesen Regler zurücksetzen |
 
-Im Reiter „Bewegung“ dreht auch das Ziehen mit links auf dem Körper die Ansicht.
+In den Reitern „Mimik“ und „Bewegung“ dreht auch das Ziehen mit links auf dem Körper die Ansicht.
 
 ## Gut zu wissen
 

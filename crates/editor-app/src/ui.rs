@@ -23,6 +23,7 @@ use bevy_egui::{
 use character_core::{
     Character, Eyes, Garment, Language, Look, Outfit, Param, Region, Side, Slot,
     animation::Motion,
+    expression::EXPRESSIONS,
     look::{EyeKind, SKIN_TONES},
     presets::PRESETS,
 };
@@ -30,6 +31,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const PANEL_WIDTH: f32 = 340.0;
 const NAME_WIDTH: f32 = 100.0;
+/// Weakest ready-made expression.
+const LEAST_STRENGTH: f32 = 0.1;
 
 /// Which group of sliders the panel shows.
 #[derive(Resource, Clone, Copy, Default, PartialEq)]
@@ -39,6 +42,7 @@ pub enum Tab {
     Face,
     Look,
     Outfit,
+    Expression,
     Motion,
 }
 
@@ -117,6 +121,7 @@ fn side_panel(
                         "Drag: rotate · Space: pause",
                         "Ziehen: drehen · Leertaste: anhalten",
                     ),
+                    Tab::Expression => lang.pick("Drag: rotate", "Ziehen: drehen"),
                     Tab::Body | Tab::Face | Tab::Look | Tab::Outfit => lang.pick(
                         "Drag the body: shape · beside it: rotate",
                         "Am Körper ziehen: formen · daneben: drehen",
@@ -183,6 +188,7 @@ fn side_panel(
                 Tab::Body => Region::BODY,
                 Tab::Face => Region::FACE,
                 Tab::Look | Tab::Outfit => &[],
+                Tab::Expression => Region::EXPRESSION,
                 Tab::Motion => Region::MOTION,
             };
             egui::ScrollArea::vertical()
@@ -209,6 +215,10 @@ fn side_panel(
                             if changed[0] != changed[1] && !visible.colors {
                                 visible.colors = true;
                             }
+                        }
+                        Tab::Expression => {
+                            expressions(ui, lang, &mut edited);
+                            symmetry(ui, lang, &mut editing, &mut edited);
                         }
                         Tab::Motion => {}
                     }
@@ -352,6 +362,12 @@ fn templates(ui: &mut egui::Ui, lang: Language, figure: &mut ResMut<Figure>) {
                             figure.0.randomize_look(seed());
                         }
                     }
+                }
+                if ui
+                    .button(lang.pick("Expression only", "Nur Gesichtsausdruck"))
+                    .clicked()
+                {
+                    figure.0.randomize_expression(seed());
                 }
                 if ui
                     .button(lang.pick("Skin and eyes only", "Nur Haut und Augen"))
@@ -560,11 +576,8 @@ fn view_buttons(ui: &mut egui::Ui, lang: Language, orbit: &mut OrbitCamera) {
 
 /// On a change the camera moves to the matching view.
 fn tabs(ui: &mut egui::Ui, lang: Language, tab: &mut Tab, orbit: &mut OrbitCamera) {
-    ui.horizontal(|ui| {
-        // Little space for five names.
-        ui.spacing_mut().item_spacing.x = 2.0;
-        ui.spacing_mut().button_padding.x = 4.0;
-        for (target, name, view) in [
+    ui.columns(3, |columns| {
+        for (index, (target, name, view)) in [
             (Tab::Body, lang.pick("Body", "Körper"), ViewPreset::Body),
             (Tab::Face, lang.pick("Face", "Gesicht"), ViewPreset::Face),
             (Tab::Look, "Look", ViewPreset::Face),
@@ -574,14 +587,22 @@ fn tabs(ui: &mut egui::Ui, lang: Language, tab: &mut Tab, orbit: &mut OrbitCamer
                 ViewPreset::Body,
             ),
             (
+                Tab::Expression,
+                lang.pick("Expression", "Mimik"),
+                ViewPreset::Face,
+            ),
+            (
                 Tab::Motion,
                 lang.pick("Motion", "Bewegung"),
                 ViewPreset::Body,
             ),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let ui = &mut columns[index % 3];
             let button = egui::Button::selectable(*tab == target, name)
-                .wrap_mode(egui::TextWrapMode::Extend)
-                .min_size(egui::vec2(60.0, 28.0));
+                .min_size(egui::vec2(ui.available_width(), 26.0));
             if ui.add(button).clicked() && *tab != target {
                 *tab = target;
                 orbit.show(view);
@@ -677,7 +698,11 @@ fn slots(ui: &mut egui::Ui, lang: Language, outfit: &mut Outfit, slots: &[Slot])
         .show(ui, |ui| {
             for &slot in slots {
                 ui.label(slot.label(lang));
-                let nothing = lang.pick("None", "Nichts");
+                let nothing = match slot {
+                    // Those of the body, which the others replace.
+                    Slot::Teeth => lang.pick("Simple", "Einfach"),
+                    _ => lang.pick("None", "Nichts"),
+                };
                 let current = outfit.get(slot);
                 egui::ComboBox::from_id_salt(slot.id())
                     .width(160.0)
@@ -720,6 +745,43 @@ fn take_off_button(ui: &mut egui::Ui, lang: Language, outfit: &mut Outfit) {
     }
 }
 
+/// Ready-made expressions and how strong they are.
+fn expressions(ui: &mut egui::Ui, lang: Language, character: &mut Character) {
+    let current = character.expression();
+    ui.add_space(4.0);
+    ui.columns(3, |columns| {
+        let mut button = |index: usize, name: &str, chosen: bool| {
+            let ui = &mut columns[index % 3];
+            let button = egui::Button::selectable(chosen, name)
+                .min_size(egui::vec2(ui.available_width(), 26.0));
+            ui.add(button).clicked()
+        };
+        if button(0, lang.pick("Neutral", "Neutral"), character.is_relaxed()) {
+            character.relax();
+        }
+        for (index, expression) in EXPRESSIONS.iter().enumerate() {
+            let chosen = current.is_some_and(|(found, _)| found == expression);
+            if button(index + 1, expression.label(lang), chosen) {
+                character.express(expression, current.map_or(1.0, |(_, strength)| strength));
+            }
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.label(lang.pick("Strength", "Stärke"));
+        let (expression, mut strength) = current.unzip();
+        let mut percent = strength.get_or_insert(1.0).max(LEAST_STRENGTH) * 100.0;
+        // At 0 nothing would be left to make stronger again.
+        let range = LEAST_STRENGTH * 100.0..=100.0;
+        let slider = egui::Slider::new(&mut percent, range)
+            .integer()
+            .suffix(" %");
+        let slider = ui.add_enabled(expression.is_some(), slider);
+        if let Some(expression) = expression.filter(|_| slider.changed()) {
+            character.express(expression, percent / 100.0);
+        }
+    });
+}
+
 fn motion_controls(ui: &mut egui::Ui, lang: Language, playback: &mut Playback) {
     ui.add_space(4.0);
     ui.columns(3, |columns| {
@@ -750,6 +812,11 @@ fn motion_controls(ui: &mut egui::Ui, lang: Language, playback: &mut Playback) {
             playback.playing = false;
         }
     });
+    ui.checkbox(&mut playback.blink, lang.pick("Blink", "Blinzeln"))
+        .on_hover_text(lang.pick(
+            "Only in the editor. In a game, use the shape key “Blink”.",
+            "Nur im Editor. Im Spiel geht es mit dem Formschlüssel „Blink“.",
+        ));
     let name = lang.pick("Duration", "Dauer");
     let mut text = format!("{name}: {:.2} s", playback.duration);
     if playback.speed > 0.0 {
@@ -778,7 +845,7 @@ fn region_sliders(
         .id_salt(region as u8)
         .default_open(matches!(
             region,
-            Region::General | Region::Head | Region::Motion
+            Region::General | Region::Head | Region::Gaze | Region::Lips | Region::Motion
         ))
         .show(ui, |ui| {
             egui::Grid::new(region as u8)
@@ -822,7 +889,7 @@ fn slider(
         editing.set(character, param, editing.side, param.default_value());
     }
     let mut value = character.get(param, editing.side);
-    let slider = egui::Slider::new(&mut value, -1.0..=1.0);
+    let slider = egui::Slider::new(&mut value, param.lowest()..=1.0);
     let slider = match param {
         Param::Age => slider
             .custom_formatter(|v, _| format!("{:.0} {}", age_in_years(v), lang.pick("yrs", "J.")))

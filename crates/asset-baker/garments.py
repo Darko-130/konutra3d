@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw, ImageFilter
 # from, and texture size. "shade" uses the folds only and leaves out prints,
 # "strands" is hair that needs no light or dark spots, "plain" has no shading,
 # "lace" keeps holes, "clear" and "dark" are the lenses of glasses. "white" keeps
-# bright areas white. The socks inside of shoes are left out.
+# bright areas white, "teeth" keep the colour of the gums. The socks inside of shoes are left out.
 # Folders that start with "pack:" are in the asset packs.
 GARMENTS = [
     ("ShortHair", "hair/short02", None, "hair", 512),
@@ -112,11 +112,19 @@ GARMENTS = [
     ("LightLashes", "eyelashes/eyelashes01", None, "strands", 512),
     ("FullLashes", "eyelashes/eyelashes02", None, "strands", 512),
     ("DramaticLashes", "eyelashes/eyelashes04", None, "strands", 512),
+    ("NaturalTeeth", "teeth/teeth_shape01", None, "teeth", 512),
+    ("EvenTeeth", "teeth/teeth_base", None, "teeth", 512),
+    ("LargeTeeth", "teeth/teeth_shape02", None, "teeth", 512),
+    ("UnevenTeeth", "teeth/teeth_shape05", None, "teeth", 512),
 ]
 
 
 # So many positions at the start of base.obj are skin.
 BODY = 13380
+# Simple teeth in base.obj, which the detailed ones replace.
+TEETH = range(14992, 15128)
+# Lower and upper edge of the upper ones in the middle.
+UPPER_TEETH = 15069, 15061
 
 
 def read_mhclo(path):
@@ -220,6 +228,8 @@ def folds(folder, size):
 
 
 def picture_of(folder):
+    if folder.parent.name == "teeth":
+        return folder.parent / "materials/teeth.png"
     for path in folder.glob("*diffuse.png"):
         return path
     for path in folder.glob("*.mhmat"):
@@ -229,6 +239,22 @@ def picture_of(folder):
                 if picture.exists():
                     return picture
     return folder / f"{folder.name}.png"
+
+
+def teeth(picture, size, gums):
+    """Teeth in shades of white that take on a colour, gums as they are."""
+    picture = picture.convert("RGBA").resize((size, size), Image.LANCZOS)
+    pixels = np.asarray(picture, dtype=np.float32) / 255
+    rgb, empty = pixels[..., :3], pixels[..., 3] < 0.9
+    light = rgb @ np.array([0.3, 0.59, 0.11], dtype=np.float32)
+    light = np.clip(light / np.percentile(light[~gums & (light > 0.3)], 80), 0, 1)
+    # Photos of whole teeth: their roots are dark.
+    light = 0.35 + 0.65 * light
+    # Around the pieces the colour goes on, against seams.
+    light = np.where(empty, 0.9, light)
+    rgb = np.where(empty[..., None], np.median(rgb[gums & ~empty], axis=0), rgb)
+    rgb = np.where(gums[..., None], rgb, light[..., None])
+    return Image.fromarray((rgb * 255).round().astype(np.uint8)).quantize(96)
 
 
 def texture(name, folder, kind, box, size, used, lens):
@@ -319,6 +345,12 @@ def main():
             with np.load(folder / Path(obj).with_suffix(".npz"), allow_pickle=False) as file:
                 faces, corners, uvs = file["fvert"], file["fuvs"], file["texco"]
         fits = fits[: int(faces.max()) + 1]
+        if kind == "teeth":
+            # The usual reference reaches from jaw to jaw and would stretch the
+            # teeth when the mouth opens.
+            low, high, size_y = spans["y"]
+            share = np.subtract(*points[list(UPPER_TEETH), 1]) / (points[low][1] - points[high][1])
+            spans["y"] = (*UPPER_TEETH, size_y * abs(share))
         scale = [
             abs(points[spans[a][0]][i] - points[spans[a][1]][i]) / spans[a][2]
             for i, a in enumerate("xyz")
@@ -341,6 +373,9 @@ def main():
             if point < BODY and owner[np.argmin(((fitted - points[point]) ** 2).sum(axis=1))] in chosen
         ]
 
+        if kind == "teeth":
+            hides = list(TEETH)
+
         # The spot of the body next to each position. Eyes and mouth do not count.
         body = points[:BODY]
         skin = [int(((body - p) ** 2).sum(axis=1).argmin()) for p in fitted]
@@ -355,10 +390,13 @@ def main():
         else:
             repeats = False
         low, high = np.maximum(low - 0.004, 0), np.minimum(high + 0.004, 1)
+        if kind == "teeth":
+            low, high = np.zeros(2), np.ones(2)
 
         # The suit jacket and the bright shirt below it are one piece.
         picture = Image.open(picture_of(folder)).convert("RGBA")
         photo, opacity = grey(picture.convert("RGB")), grey(picture.getchannel("A"))
+        colors = np.asarray(picture, dtype=np.float32)
         ids, new_faces, mask = {}, [], Image.new("L", (size, size))
         lens = Image.new("L", (size, size))
         draw, draw_lens = ImageDraw.Draw(mask), ImageDraw.Draw(lens)
@@ -374,6 +412,8 @@ def main():
             if kind == "clear" and special:
                 # Frames look best without glass.
                 continue
+            if kind == "teeth":
+                special = colors[at][0] > 1.35 * colors[at][1]
             face = []
             for corner in range(count):
                 point = ids.setdefault(int(faces[i][corner]), len(ids))
@@ -388,7 +428,7 @@ def main():
                 height, width = photo.shape
                 bright = photo[int((1 - v) * (height - 1)), int(u * (width - 1))] > 0.45
                 part = "inner" if bright or in_shirt(u, 1 - v) else "main"
-            if kind in ("dark", "white") and special:
+            if kind in ("dark", "white", "teeth") and special:
                 part = "inner"
                 draw_lens.polygon([(u * size, v * size) for _, u, v in face], fill=255)
             elif name != "SuitJacket" or part == "main":
@@ -398,7 +438,11 @@ def main():
         used = np.asarray(mask) > 0
         if repeats:
             used = np.ones_like(used)
-        image = texture(name, folder, kind, box, size, used, np.asarray(lens) > 0)
+        if kind == "teeth":
+            wide = lens.filter(ImageFilter.MaxFilter(9))
+            image = teeth(Image.open(picture_of(folder)), size, np.asarray(wide) > 0)
+        else:
+            image = texture(name, folder, kind, box, size, used, np.asarray(lens) > 0)
         image.save(textures / f"{name}.png", optimize=True)
 
         parts = {}

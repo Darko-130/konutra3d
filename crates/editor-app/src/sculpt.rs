@@ -4,6 +4,7 @@ use crate::{
     camera::pointer_in_view,
     motion::Playback,
     scene::{Editing, Figure, Highlight, Shape, Shaper, Zones, side_of},
+    ui::Tab,
 };
 use bevy::{input::mouse::AccumulatedMouseMotion, prelude::*, window::PrimaryWindow};
 use bevy_egui::input::EguiWantsInput;
@@ -62,6 +63,7 @@ fn find_grab(
     shape: Res<Shape>,
     zones: Res<Zones>,
     playback: Res<Playback>,
+    tab: Res<Tab>,
     mut sculpt: ResMut<Sculpt>,
 ) {
     let (camera, transform) = *camera;
@@ -75,7 +77,9 @@ fn find_grab(
     let camera_moves = buttons.any_pressed([MouseButton::Right, MouseButton::Middle])
         || (buttons.pressed(MouseButton::Left) && !buttons.just_pressed(MouseButton::Left));
     // While moving, the body is not where `Shape` knows it to be.
-    let free = !(playback.active || sculpt.hidden || shift || camera_moves)
+    // Expressions are not for shaping the face.
+    let fixed = playback.active || *tab == Tab::Expression;
+    let free = !(fixed || sculpt.hidden || shift || camera_moves)
         && pointer_in_view(&window, camera, &egui);
 
     sculpt.hover = window

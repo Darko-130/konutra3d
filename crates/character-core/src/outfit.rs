@@ -17,10 +17,11 @@ pub enum Slot {
     Shoes,
     Brows,
     Lashes,
+    Teeth,
 }
 
 impl Slot {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Hair,
         Self::Beard,
         Self::Hat,
@@ -32,6 +33,7 @@ impl Slot {
         Self::Shoes,
         Self::Brows,
         Self::Lashes,
+        Self::Teeth,
     ];
     /// What can be taken off.
     pub const CLOTHES: [Self; 9] = [
@@ -46,7 +48,7 @@ impl Slot {
         Self::Shoes,
     ];
     /// What belongs to the look of the face.
-    pub const FACE: [Self; 2] = [Self::Brows, Self::Lashes];
+    pub const FACE: [Self; 3] = [Self::Brows, Self::Lashes, Self::Teeth];
 
     pub fn label(self, language: Language) -> &'static str {
         let (english, german) = match self {
@@ -61,6 +63,7 @@ impl Slot {
             Self::Shoes => ("Shoes", "Schuhe"),
             Self::Brows => ("Eyebrows", "Augenbrauen"),
             Self::Lashes => ("Eyelashes", "Wimpern"),
+            Self::Teeth => ("Teeth", "Zähne"),
         };
         language.pick(english, german)
     }
@@ -79,6 +82,7 @@ impl Slot {
             Self::Shoes => "Shoes",
             Self::Brows => "Brows",
             Self::Lashes => "Lashes",
+            Self::Teeth => "Teeth",
         }
     }
 
@@ -94,6 +98,7 @@ impl Slot {
             Self::Shoes => [96, 80, 70],
             Self::Brows => [70, 48, 34],
             Self::Lashes => [28, 22, 20],
+            Self::Teeth => [226, 220, 206],
         }
     }
 }
@@ -227,6 +232,10 @@ garments! {
     LightLashes,       Lashes, "Light",         "Zart";
     FullLashes,        Lashes, "Full",          "Voll";
     DramaticLashes,    Lashes, "Dramatic",      "Auffällig";
+    NaturalTeeth,      Teeth,  "Natural",       "Natürlich";
+    EvenTeeth,         Teeth,  "Even",          "Gleichmäßig";
+    LargeTeeth,        Teeth,  "Large incisors", "Große Schneidezähne";
+    UnevenTeeth,       Teeth,  "Uneven",        "Unregelmäßig";
 }
 
 impl Garment {
@@ -281,7 +290,7 @@ pub struct Outfit {
 }
 
 impl Default for Outfit {
-    /// Eyebrows and eyelashes, but no clothes.
+    /// Eyebrows, eyelashes and teeth, but no clothes.
     fn default() -> Self {
         let mut outfit = Self {
             garments: [None; Slot::ALL.len()],
@@ -289,6 +298,7 @@ impl Default for Outfit {
         };
         outfit.wear(Garment::NaturalBrows);
         outfit.wear(Garment::LightLashes);
+        outfit.wear(Garment::NaturalTeeth);
         outfit
     }
 }

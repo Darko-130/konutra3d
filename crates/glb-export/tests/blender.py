@@ -15,6 +15,18 @@ skinned = [o for o in bpy.data.objects if o.type == "MESH" and o.vertex_groups]
 figure = next(o for o in skinned if "body" in o.data.materials)
 garments = [o for o in skinned if o != figure]
 
+
+def shape_keys(o):
+    return o.data.shape_keys.key_blocks[1:] if o.data.shape_keys else []
+
+
+def face(name=None):
+    for o in skinned:
+        for key in shape_keys(o):
+            key.value = float(key.name == name)
+    bpy.context.view_layer.update()
+
+
 # The importer would otherwise show a motion instead of the rest pose.
 animations = sorted(action.name for action in bpy.data.actions)
 armature.animation_data_clear()
@@ -32,6 +44,8 @@ def deformed(figure=figure):
     return [gltf(figure.matrix_world @ v.co) for v in evaluated.data.vertices]
 
 
+
+
 rest = [gltf(figure.matrix_world @ v.co) for v in figure.data.vertices]
 unposed = deformed()
 garments_unposed = [deformed(o) for o in garments]
@@ -39,6 +53,20 @@ mesh = figure.data
 mesh.calc_loop_triangles()
 if hasattr(mesh, "calc_normals_split"):  # needed before Blender 4.1
     mesh.calc_normals_split()
+
+faces = {}
+for name in ["Blink", "Surprised", "EyeClosedLeft"]:
+    face(name)
+    after = deformed()
+    moving = [i for i in range(len(after)) if math.dist(after[i], unposed[i]) > 1e-4]
+    faces[name] = {
+        "most": max(math.dist(after[i], unposed[i]) for i in moving),
+        "low": min(unposed[i][1] for i in moving),
+        "right": min(unposed[i][0] for i in moving),
+    }
+face("Neutral")
+neutral = deformed()
+face()
 
 # Bend the left knee and measure what moves.
 knee = armature.pose.bones["lowerleg01.L"]
@@ -67,6 +95,9 @@ outward = sum(
     for l in t.loops
 )
 report = {
+    "neutral": neutral,
+    "faces": faces,
+    "shape_keys": {o.name: len(shape_keys(o)) for o in skinned},
     "animations": animations,
     "garments": {
         o.name: garment_report(o, before) for o, before in zip(garments, garments_unposed)
