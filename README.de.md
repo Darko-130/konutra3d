@@ -171,7 +171,19 @@ Ohne Blender wird er übersprungen. Unter Ubuntu braucht Blender dafür auch
 `python3-numpy`. Ebenso prüft ein Test den Import in Godot, wenn `godot` im Pfad
 liegt.
 
-## Assets und Lizenz
+## Lizenz
+
+Copyright © 2026 Darko-130
+
+Konutra3D ist freie Software unter der [GNU General Public License](LICENSE),
+Version 3 oder jeder späteren Version (`GPL-3.0-or-later`). Wer das Programm oder
+etwas aus seinem Code Gebautes weitergibt, muss den Quellcode unter derselben
+Lizenz anbieten. Es gibt keine Garantie.
+
+Die Lizenz gilt für das Programm, nicht für deine Ergebnisse: Erstellte und
+exportierte Charaktere darfst du frei verwenden, auch in kommerziellen Projekten.
+
+## Assets
 
 `assets/base_mesh.bin` (Basismesh `hm08`), `assets/targets.bin` (470
 Morph-Targets) und `assets/skeleton.bin` (Skelett und Gewichte) stammen von
