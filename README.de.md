@@ -4,7 +4,7 @@
 
 Desktop-App für Linux (Wayland und X11), mit der sich menschliche 3D-Charaktere
 formen lassen. Stand: **Meilenstein 9** –
-Regler für Körper und Gesicht, direktes Formen mit der Maus, Haare und Kleidung, Vorlagen,
+Regler für Körper und Gesicht, direktes Formen mit der Maus, Haut und Augen, Haare und Kleidung, Vorlagen,
 Zufallsfiguren, Bewegungen, Undo, Speichern, Laden und GLB-Export mit Skelett.
 Die Oberfläche gibt es auf Englisch und Deutsch.
 
