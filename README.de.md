@@ -71,6 +71,8 @@ erzwingen.
 
 ## Bedienung
 
+Alle Tastenkürzel auf einen Blick: [SHORTCUTS.de.md](SHORTCUTS.de.md)
+
 | Eingabe | Wirkung |
 |---|---|
 | Am Körper links ziehen | Die eingefärbte Zone formen; ein Hinweis nennt die Regler |

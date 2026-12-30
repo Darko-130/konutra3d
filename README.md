@@ -71,6 +71,8 @@ On Wayland, `WAYLAND_DISPLAY= cargo run` forces X11 (XWayland).
 
 ## Controls
 
+All shortcuts at a glance: [SHORTCUTS.md](SHORTCUTS.md)
+
 | Input | Effect |
 |---|---|
 | Left-drag on the body | Shape the highlighted zone; a hint names the sliders |
