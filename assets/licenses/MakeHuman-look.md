@@ -8,6 +8,10 @@ Changes: from the skin, only its shading, lips and reddish areas are used, some
 places are smoothed, and the inside of the mouth is darker. Eyes were cropped to one
 eye and resized; the whites of many of them were brightened.
 
+In `details/`, only `Wrinkles` and `Eyeliner` come from photos (their fine shading and
+the edges of the eyes), `Lipstick` is the area of the lips from `skin`. The other masks
+were computed for Konutra3D.
+
 **CC BY** means that the author has to be named wherever the eyes are used, also in
 games and pictures with an exported figure. The packs do not name a version of the
 licence; the community's explanation links to
@@ -16,6 +20,8 @@ licence; the community's explanation links to
 | File | Asset | Author | Licence | Source |
 |---|---|---|---|---|
 | `skin`, `mouth` | bobby_03_young_female_hairless | bobby_03 | CC0 | <http://www.makehumancommunity.org/node/2346> |
+| `details/Wrinkles` | onlytheghosts_old_eurasian_female | OnlyTheGhosts | CC0 | <http://www.makehumancommunity.org/node/1580> |
+| `details/Eyeliner` | toigo_light_skin_male_with_eyeliner | MargaretToigo | CC0 | <http://www.makehumancommunity.org/node/1138> |
 | `Amber` | bobby_03_diffuse_amber_eyes | bobby_03 | CC0 | <http://www.makehumancommunity.org/node/2340> |
 | `Blue` | bobby_03_diffuse_blue_eyes | bobby_03 | CC0 | <http://www.makehumancommunity.org/node/2341> |
 | `Grey` | bobby_03_diffuse_grey_eyes | bobby_03 | CC0 | <http://www.makehumancommunity.org/node/2342> |

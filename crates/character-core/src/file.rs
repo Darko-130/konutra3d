@@ -7,6 +7,7 @@
 use crate::{
     Garment, Language, Slot,
     character::{Character, Param, Side},
+    details::Detail,
     look::{Eyes, Look},
 };
 use serde_json::{Map, Value, json};
@@ -86,6 +87,17 @@ pub fn to_json(character: &Character) -> String {
         })
         .collect();
     let look = &character.look;
+    let details: Map<String, Value> = Detail::ALL
+        .iter()
+        .map(|&detail| {
+            let amount = look.details.get(detail);
+            let mut entry = json!({ "strength": amount.strength });
+            if detail.default_color().is_some() {
+                entry["color"] = hex(amount.color).into();
+            }
+            (detail.id().to_owned(), entry)
+        })
+        .collect();
     let file = json!({
         "format": FORMAT,
         "version": VERSION,
@@ -97,6 +109,7 @@ pub fn to_json(character: &Character) -> String {
             "eyes": look.eyes.id(),
             "iris": hex(look.iris),
         },
+        "details": details,
     });
     format!("{file:#}\n")
 }
@@ -157,6 +170,20 @@ pub fn from_json(text: &str) -> Result<Character, FileError> {
             character.outfit.set_color(slot, color);
         }
     }
+    for &detail in Detail::ALL {
+        let entry = &file["details"][detail.id()];
+        let invalid = || FileError::InvalidValue(detail.id().into());
+        let amount = character.look.details.get_mut(detail);
+        if let Some(strength) = entry.get("strength") {
+            let strength = strength.as_u64().filter(|&s| s <= 100);
+            amount.strength = strength.ok_or_else(invalid)? as u8;
+        }
+        if detail.default_color().is_some()
+            && let Some(color) = color(&entry["color"], detail.id())?
+        {
+            amount.color = color;
+        }
+    }
     let look = &file["look"];
     for (name, target) in [
         ("skin", &mut character.look.skin),
@@ -174,10 +201,11 @@ pub fn from_json(text: &str) -> Result<Character, FileError> {
     Ok(character)
 }
 
-/// Applies changes in the shape of a file with `values`, `outfit` and `look`.
+/// Applies changes in the shape of a file with `values`, `outfit`, `look` and
+/// `details`.
 ///
 /// Everything that is not mentioned stays. Short forms are fine: one number for
-/// both sides, and just the name of a garment. A new skin colour brings matching
+/// both sides, just the name of a garment, or just the strength of a detail. A new skin colour brings matching
 /// lips unless they are given as well.
 pub fn update(character: &Character, changes: &Map<String, Value>) -> Result<Character, FileError> {
     let unknown = |name: &str| FileError::UnknownEntry(name.to_owned());
@@ -185,7 +213,7 @@ pub fn update(character: &Character, changes: &Map<String, Value>) -> Result<Cha
     let mut file: Value =
         serde_json::from_str(&to_json(character)).expect("own files are valid JSON");
     for (section, changes) in changes {
-        if !["values", "outfit", "look"].contains(&section.as_str()) {
+        if !["values", "outfit", "look", "details"].contains(&section.as_str()) {
             return Err(unknown(section));
         }
         let entries = file[section].as_object_mut().expect("part of every file");
@@ -206,6 +234,9 @@ pub fn update(character: &Character, changes: &Map<String, Value>) -> Result<Cha
                 (Some(parts), _) if section == "outfit" => {
                     parts.insert("garment".into(), change.clone());
                 }
+                (Some(parts), _) if section == "details" => {
+                    parts.insert("strength".into(), change.clone());
+                }
                 (Some(parts), _) => parts.values_mut().for_each(|part| *part = change.clone()),
             }
         }
@@ -220,6 +251,11 @@ pub fn update(character: &Character, changes: &Map<String, Value>) -> Result<Cha
     for (name, entry) in file["outfit"].as_object().expect("part of every file") {
         let garment = &entry["garment"];
         if !(garment.is_null() || texts(garment)) || !texts(&entry["color"]) {
+            return Err(invalid(name));
+        }
+    }
+    for (name, entry) in file["details"].as_object().expect("part of every file") {
+        if entry.get("color").is_some_and(|color| !texts(color)) {
             return Err(invalid(name));
         }
     }
@@ -282,6 +318,11 @@ mod tests {
         c.outfit.take_off(Slot::Lashes);
         c.look.skin = [3, 200, 77];
         c.look.eyes = Eyes::Dragon;
+        c.look.details.get_mut(Detail::Freckles).strength = 37;
+        *c.look.details.get_mut(Detail::Rouge) = crate::details::Amount {
+            strength: 100,
+            color: [9, 8, 7],
+        };
         c
     }
 
@@ -292,6 +333,31 @@ mod tests {
         assert_eq!(saved, loaded);
         let m = crate::Morpher::embedded().unwrap();
         assert_eq!(m.positions(&saved), m.positions(&loaded));
+    }
+
+    #[test]
+    fn details_can_be_changed_and_are_checked() {
+        let change = |details: Value| {
+            let changes = json!({ "details": details });
+            update(&odd_character(), changes.as_object().unwrap())
+        };
+        let changed = change(json!({ "Moles": 20, "Rouge": { "color": "#010203" } })).unwrap();
+        let details = changed.look.details;
+        assert_eq!(details.get(Detail::Moles).strength, 20);
+        assert_eq!(details.get(Detail::Freckles).strength, 37);
+        let rouge = details.get(Detail::Rouge);
+        assert_eq!((rouge.strength, rouge.color), (100, [1, 2, 3]));
+        for wrong in [
+            json!({ "Moles": 101 }),
+            json!({ "Moles": 0.5 }),
+            json!({ "Moles": null }),
+            json!({ "Moles": { "color": "#010203" } }),
+            json!({ "Rouge": { "color": 3 } }),
+            json!({ "Rouge": { "color": "red" } }),
+            json!({ "Scales": 10 }),
+        ] {
+            assert!(change(wrong.clone()).is_err(), "{wrong}");
+        }
     }
 
     #[test]

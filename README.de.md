@@ -3,8 +3,8 @@
 *[English](README.md)*
 
 Desktop-App für Linux (Wayland und X11), mit der sich menschliche 3D-Charaktere
-formen lassen. Stand: **Meilenstein 12** –
-Regler für Körper und Gesicht, direktes Formen mit der Maus, Haut und Augen, Haare und Kleidung, Gesichtsausdrücke, Vorlagen,
+formen lassen. Stand: **Meilenstein 13** –
+Regler für Körper und Gesicht, direktes Formen mit der Maus, Haut, Make-up und Augen, Haare und Kleidung, Gesichtsausdrücke, Vorlagen,
 Zufallsfiguren, Bewegungen, Undo, Speichern, Laden und GLB-Export mit Skelett.
 Die Oberfläche gibt es auf Englisch und Deutsch.
 
@@ -138,7 +138,7 @@ benutzt. Die Verbindung ist dabei schon eingeschaltet.
 | Werkzeug | Zweck |
 |---|---|
 | `get_figure`, `list_options` | Figur und alle Einstellmöglichkeiten lesen |
-| `change_figure`, `apply_preset`, `randomize`, `reset_figure` | Form, Look, Kleidung und einzelne Bewegungen des Gesichts |
+| `change_figure`, `apply_preset`, `randomize`, `reset_figure` | Form, Look, Hautdetails, Make-up, Kleidung und einzelne Bewegungen des Gesichts |
 | `set_expression` | Fertige Gesichtsausdrücke |
 | `undo`, `redo` | Schritte zurücknehmen und wiederholen |
 | `set_view`, `take_picture` | Kamera, Bewegungen und Bilder für den Agenten |
@@ -156,7 +156,16 @@ zusätzlichen Bestätigung im Aufruf; sie sind angewiesen, dich vorher zu fragen
 Der Reiter „Look“ bietet 8 Hauttöne und jede andere Farbe für Haut und Lippen, 51
 Arten von Augen (natürlich, Tiere, Fantasie, Anime und Comic; eine davon in jeder
 Farbe), 12 Arten von Augenbrauen, 3 von Wimpern und 4 von Zähnen. Ein neuer Hautton setzt auch
-eine passende Lippenfarbe. Vorlagen behalten den Look.
+eine passende Lippenfarbe. Vorlagen behalten den Look, nur die Falten richten sich nach
+dem Alter der Vorlage.
+
+![Falten, Sommersprossen, Make-up auf heller und dunkler Haut, Bartstoppeln und geschlossene Augen](docs/details.jpg)
+
+**Hautdetails:** Falten, Rötungen, Augenringe, Sommersprossen, Leberflecke und
+Bartstoppeln. **Make-up:** Rouge, Lippenstift, Lidschatten, Lidstrich und Nagellack,
+jeweils in jeder Farbe. Zu allem gibt es einen Regler für die Stärke. Die Details sind
+auf die Textur gemalt und ändern die Oberfläche nicht, Falten werfen also keine
+Schatten.
 
 Exporte enthalten Haut, Augen und Mund als eine Textur mit 2048 × 2048 Pixeln.
 Augenbrauen, Wimpern und Zähne sind eigene Objekte.
@@ -277,7 +286,8 @@ rutschen die Füße nicht. In Godot laufen alle außer `Jump` als Schleife.
 
 Figuren liegen als versioniertes JSON vor. Jeder Regler steht mit einem Wert von
 −1 bis 1 (manche der Mimik von 0 bis 1) unter festem Namen, paarige Regler mit `left` und `right` aus Sicht der
-Figur. Die Zahlen sind verlustfrei, eine geladene Figur entspricht also exakt der
+Figur. Hautdetails und Make-up stehen unter `details` mit einer Stärke von 0 bis 100.
+Die Zahlen sind verlustfrei, eine geladene Figur entspricht also exakt der
 gespeicherten. Dateien mit unbekannter Version lehnt der Editor ab.
 Die Sprache der Oberfläche spielt für die Dateien keine Rolle.
 
@@ -372,7 +382,7 @@ MakeHuman 1.1.1 aus dem Jahr 2016 steht noch die AGPL; inzwischen hat MakeHuman
 sie unter CC0 1.0 freigegeben. Urheber, Lizenzen und Einzelheiten stehen in
 `assets/licenses/MakeHuman-clothes.md`.
 
-Haut und Augen (`assets/look/`) stammen aus den Paketen `skins01` und
+Haut und Augen (`assets/look/`) stammen aus den Paketen `skins01`, `skins02` und
 `system_eye_materials01` bis `03` der MakeHuman-Community. Urheber und Lizenzen
 stehen in `assets/licenses/MakeHuman-look.md`.
 
@@ -392,4 +402,7 @@ cargo run --release -p asset-baker -- makehuman garments.json assets
 # Vorher die vier Pakete in je einen Ordner entpacken.
 python3 crates/asset-baker/look.py makehuman/makehuman/data/3dobjs/base.obj \
     assets/look skins01 eyes01 eyes02 eyes03
+# Ebenso die Pakete skins01 und skins02. Muss nach look.py laufen.
+python3 crates/asset-baker/skin_details.py makehuman/makehuman/data/3dobjs/base.obj \
+    makehuman/makehuman/data/rigs/default.mhskel assets/look/details skins01 skins02
 ```

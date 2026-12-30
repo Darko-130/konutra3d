@@ -4,7 +4,7 @@
 //! together from a grey map of the skin, masks and a picture of the eye, so that
 //! any colours are possible.
 
-use crate::Language;
+use crate::{Detail, Details, Language};
 use image::{ExtendedColorType, ImageEncoder, ImageFormat, codecs::jpeg::JpegEncoder};
 use std::sync::OnceLock;
 
@@ -26,7 +26,7 @@ const EYE_SIZE: usize = 344;
 const PIECES: usize = 8;
 
 /// Value in the map of the skin that leaves the colour as it is.
-const MIDDLE: f32 = 200.0;
+pub(crate) const MIDDLE: f32 = 200.0;
 
 /// Edge of the iris as a share of the eye's radius on the picture.
 const IRIS_RADIUS: f32 = 0.355;
@@ -169,6 +169,7 @@ pub struct Look {
     pub eyes: Eyes,
     /// Only for `Eyes::Custom`.
     pub iris: [u8; 3],
+    pub details: Details,
 }
 
 /// Natural skin tones, from light to dark.
@@ -202,6 +203,7 @@ impl Look {
             lips: [r * 0.86, g * 0.64, b * 0.68].map(|x| x as u8),
             eyes: Eyes::Custom,
             iris: [112, 74, 44],
+            details: Details::default(),
         }
     }
 
@@ -221,12 +223,18 @@ impl Look {
         let [r, g, b] = self.skin.map(f32::from);
         let blush = shaded([r * 1.02, g * 0.72, b * 0.7].map(|x| x as u8));
 
+        let details = Detail::ALL.iter().map(|&d| (d, self.details.get(d)));
+        let details: Vec<_> = details
+            .filter(|(_, amount)| amount.strength > 0)
+            .map(|(detail, amount)| (detail, amount, detail.mask::<PIECES>()))
+            .collect();
+
         // Split up, so that colours can be dragged smoothly.
         let mut pixels = vec![[0; 4]; SIZE * SIZE];
         let piece = pixels.len() / PIECES;
         std::thread::scope(|scope| {
             for (index, pixels) in pixels.chunks_mut(piece).enumerate() {
-                let (skin, lips, blush) = (&skin, &lips, &blush);
+                let (skin, lips, blush, details) = (&skin, &lips, &blush, &details);
                 scope.spawn(move || {
                     let start = index * piece;
                     let shades = &maps.shades[start..start + piece];
@@ -238,6 +246,9 @@ impl Look {
                         let shade = usize::from(shades[at]);
                         let color = mix(pixels[at], blush[shade], f32::from(spot.blush) / 255.0);
                         pixels[at] = mix(color, lips[shade], f32::from(spot.lips) / 255.0);
+                    }
+                    for (detail, amount, mask) in details {
+                        detail.paint(*amount, &mask[index], shades, start, pixels);
                     }
                 });
             }
@@ -331,7 +342,7 @@ fn maps() -> &'static Maps {
     })
 }
 
-fn decode(file: &[u8]) -> image::DynamicImage {
+pub(crate) fn decode(file: &[u8]) -> image::DynamicImage {
     image::load_from_memory_with_format(file, ImageFormat::Png)
         .expect("covered by tests: valid PNG")
 }
@@ -354,6 +365,7 @@ mod tests {
             lips: [200, 40, 40],
             eyes: Eyes::Custom,
             iris: [40, 40, 200],
+            details: Details::default(),
         };
         let texture = look.texture();
         assert_eq!(texture.len(), SIZE * SIZE * 4);

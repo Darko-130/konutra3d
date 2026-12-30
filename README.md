@@ -3,11 +3,11 @@
 *[Deutsch](README.de.md)*
 
 A desktop app for Linux (Wayland and X11) for shaping 3D human characters. It
-offers sliders for body and face, direct shaping with the mouse, skin and eyes, hair and
+offers sliders for body and face, direct shaping with the mouse, skin, make-up and eyes, hair and
 clothes, facial expressions, presets, random figures, motions, undo, saving and loading, and GLB export with a skeleton. The
 user interface is available in English and German.
 
-Status: **milestone 12**.
+Status: **milestone 13**.
 
 ![Eight very different figures side by side](docs/figures.jpg)
 
@@ -137,7 +137,7 @@ connection switched on.
 | Tool | Purpose |
 |---|---|
 | `get_figure`, `list_options` | Read the figure and everything that can be set |
-| `change_figure`, `apply_preset`, `randomize`, `reset_figure` | Shape, look, clothes and single movements of the face |
+| `change_figure`, `apply_preset`, `randomize`, `reset_figure` | Shape, look, skin details, make-up, clothes and single movements of the face |
 | `set_expression` | Ready-made expressions |
 | `undo`, `redo` | Take back and repeat steps |
 | `set_view`, `take_picture` | Camera, motions, and pictures for the agent |
@@ -155,7 +155,14 @@ for first.
 The “Look” tab offers 8 skin tones and any other colour for skin and lips, 51 kinds
 of eyes (natural, animal, fantasy, anime and toon; one of them in any colour), 12
 kinds of eyebrows, 3 of eyelashes and 4 of teeth. A new skin tone also sets a matching colour
-for the lips. Presets keep the look.
+for the lips. Presets keep the look, only the wrinkles follow the age of the preset.
+
+![Wrinkles, freckles, make-up on light and dark skin, stubble and closed eyes](docs/details.jpg)
+
+**Skin details:** wrinkles, redness, dark circles, freckles, moles and stubble.
+**Make-up:** blusher, lipstick, eyeshadow, eyeliner and nail polish, each in any
+colour. Every one of them has a slider for its strength. They are painted on the
+texture and do not change the surface, so wrinkles cast no shadows.
 
 Exports contain skin, eyes and mouth as one texture of 2048 × 2048 pixels.
 Eyebrows, eyelashes and teeth are separate objects.
@@ -277,7 +284,7 @@ Interface texts are written in both languages side by side, as in
 
 Figures are stored as versioned JSON. Every slider has a fixed name and a value
 from −1 to 1, some expressions from 0 to 1; paired sliders have `left` and `right` from the figure's point of
-view. Colours and eyes are stored in `look`, clothes, eyebrows, eyelashes and teeth in `outfit` with a
+view. Colours and eyes are stored in `look`, skin details and make-up in `details` with a strength from 0 to 100, clothes, eyebrows, eyelashes and teeth in `outfit` with a
 name and colour for each slot. Numbers are stored without loss, so a loaded figure is exactly the saved one.
 The editor rejects files with an unknown version. Files do not depend on the
 language of the interface.
@@ -369,7 +376,7 @@ MakeHuman 1.1.1 from 2016 still name the AGPL; MakeHuman has since released them
 under CC0 1.0. Authors, licences and details are in
 `assets/licenses/MakeHuman-clothes.md`.
 
-Skin and eyes (`assets/look/`) come from the asset packs `skins01` and
+Skin and eyes (`assets/look/`) come from the asset packs `skins01`, `skins02` and
 `system_eye_materials01` to `03` of the MakeHuman community. Authors and licences
 are in `assets/licenses/MakeHuman-look.md`.
 
@@ -389,4 +396,7 @@ cargo run --release -p asset-baker -- makehuman garments.json assets
 # Unpack the four asset packs into one folder each first.
 python3 crates/asset-baker/look.py makehuman/makehuman/data/3dobjs/base.obj \
     assets/look skins01 eyes01 eyes02 eyes03
+# The same for the packs skins01 and skins02. Has to run after look.py.
+python3 crates/asset-baker/skin_details.py makehuman/makehuman/data/3dobjs/base.obj \
+    makehuman/makehuman/data/rigs/default.mhskel assets/look/details skins01 skins02
 ```

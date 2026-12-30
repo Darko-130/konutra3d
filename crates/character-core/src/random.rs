@@ -1,7 +1,7 @@
 //! Random but believable figures.
 
 use crate::{
-    Character, Eyes, Garment, Look, Param, Region, Side, Slot,
+    Character, Detail, Eyes, Garment, Look, Param, Region, Side, Slot,
     expression::EXPRESSIONS,
     look::{EyeKind, SKIN_TONES},
 };
@@ -46,6 +46,7 @@ impl Character {
             iris: *random.choose(IRIS),
             ..Look::with_skin(skin)
         };
+        self.randomize_details(&mut random);
         for slot in Slot::FACE {
             let fitting: Vec<_> = Garment::of(slot).collect();
             self.outfit.wear(*random.choose(&fitting));
@@ -57,6 +58,49 @@ impl Character {
 }
 
 impl Character {
+    /// Wrinkles that suit the age.
+    pub fn age_skin(&mut self) {
+        // From 47 years on.
+        let age = self.get(Param::Age, Side::Left);
+        let wrinkles = ((age + 0.32) / 1.32).max(0.0) * 80.0;
+        self.look.details.get_mut(Detail::Wrinkles).strength = wrinkles as u8;
+    }
+
+    /// Few details are common, most are the exception.
+    fn randomize_details(&mut self, random: &mut Random) {
+        const SHADOWS: &[[u8; 3]] = &[[104, 74, 98], [96, 70, 56], [70, 88, 120], [60, 96, 84]];
+        const REDS: &[[u8; 3]] = &[[176, 30, 48], [150, 44, 62], [196, 84, 88], [112, 24, 44]];
+        self.age_skin();
+        let gender = self.get(Param::Gender, Side::Left);
+        let made_up = gender < 0.0 && random.unit() < 0.45;
+        let shadow = *random.choose(SHADOWS);
+        let red = *random.choose(REDS);
+        for &detail in Detail::ALL {
+            let (chance, most) = match detail {
+                Detail::Wrinkles => continue,
+                Detail::Freckles => (0.25, 80.0),
+                Detail::Moles => (0.5, 80.0),
+                Detail::Redness => (0.35, 45.0),
+                Detail::DarkCircles => (0.3, 50.0),
+                Detail::Stubble => (if gender > 0.3 { 0.4 } else { 0.0 }, 70.0),
+                Detail::NailPolish => (if made_up { 0.6 } else { 0.0 }, 100.0),
+                _ => (if made_up { 0.8 } else { 0.0 }, 70.0),
+            };
+            // Always the same number of steps, so that details do not depend on
+            // each other.
+            let [happens, strength] = [random.unit(), random.unit()];
+            let amount = self.look.details.get_mut(detail);
+            if happens < chance {
+                amount.strength = (most * (0.3 + 0.7 * strength)) as u8;
+            }
+            match detail {
+                Detail::Eyeshadow => amount.color = shadow,
+                Detail::Lipstick | Detail::NailPolish => amount.color = red,
+                _ => {}
+            }
+        }
+    }
+
     /// A random expression, from slight to strong.
     pub fn randomize_expression(&mut self, seed: u64) {
         let mut random = Random(seed);

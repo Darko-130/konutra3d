@@ -3,7 +3,7 @@
 use super::{Editor, Outcome};
 use crate::{camera::ViewPreset, document::Message, ui::Tab};
 use character_core::{
-    Character, Eyes, Garment, Language, Param, Region, Slot, animation::Motion,
+    Character, Detail, Eyes, Garment, Language, Param, Region, Slot, animation::Motion,
     expression::EXPRESSIONS, file, look::EyeKind, presets::PRESETS,
 };
 use serde_json::{Map, Value, json};
@@ -67,6 +67,7 @@ fn definition_with(
 pub fn definitions() -> Vec<Value> {
     let color = |what: &str| json!({ "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": what });
     let views = ViewPreset::ALL.map(|(view, _)| view.id());
+    let strength = json!({ "type": "integer", "minimum": 0, "maximum": 100 });
     let view = json!({ "type": "string", "enum": views, "description": "Where the camera looks" });
     let file = |extension: &str| {
         let text = format!("Absolute path, ending in {extension}. The folder has to exist.");
@@ -100,7 +101,7 @@ pub fn definitions() -> Vec<Value> {
         definition(
             "change_figure",
             "Change the figure",
-            "Changes shape, look and clothes in one step. Everything that is not mentioned \
+            "Changes shape, look, skin details, make-up and clothes in one step. Everything that is not mentioned \
              stays as it is. Names come from list_options.",
             json!({
                 "values": {
@@ -127,6 +128,22 @@ pub fn definitions() -> Vec<Value> {
                     },
                     "additionalProperties": false,
                 },
+                "details": {
+                    "type": "object",
+                    "description": "Skin details and make-up by name, such as \
+                        {\"Freckles\": 40, \"Lipstick\": {\"strength\": 80, \"color\": \
+                        \"#a02030\"}}. Strength goes from 0 to 100.",
+                    "additionalProperties": {
+                        "anyOf": [strength, {
+                            "type": "object",
+                            "properties": {
+                                "strength": strength,
+                                "color": color("Colour as #rrggbb, only for some"),
+                            },
+                            "additionalProperties": false,
+                        }],
+                    },
+                },
                 "outfit": {
                     "type": "object",
                     "description": "By slot, such as {\"Hair\": {\"garment\": \"Bob\", \
@@ -148,7 +165,7 @@ pub fn definitions() -> Vec<Value> {
             "apply_preset",
             "Apply a preset",
             "Starts from a ready-made body and face with a neutral expression. Look and \
-             clothes stay.",
+             clothes stay, but wrinkles follow the age.",
             json!({ "preset": { "type": "string", "enum": presets } }),
             &["preset"],
         ),
@@ -297,6 +314,10 @@ fn options() -> Value {
             (kind.label(EN).to_owned(), names.into())
         })
         .collect();
+    let names_of = |makeup: bool| -> Vec<_> {
+        let details = Detail::ALL.iter().filter(|d| d.is_makeup() == makeup);
+        details.map(|detail| detail.id()).collect()
+    };
     let credited: Vec<_> = Eyes::ALL.iter().filter(|e| e.credit().is_some()).collect();
     json!({
         "sliders": sliders,
@@ -306,6 +327,13 @@ fn options() -> Value {
             .iter()
             .filter(|garment| garment.credit().is_some())
             .map(|garment| garment.id())
+            .collect::<Vec<_>>(),
+        "skin_details": names_of(false),
+        "make_up": names_of(true),
+        "details_with_colour": Detail::ALL
+            .iter()
+            .filter(|detail| detail.default_color().is_some())
+            .map(|detail| detail.id())
             .collect::<Vec<_>>(),
         "eyes_that_need_credit": credited.iter().map(|e| e.id()).collect::<Vec<_>>(),
         "presets": PRESETS.iter().map(|p| p.name(EN)).collect::<Vec<_>>(),
@@ -324,8 +352,12 @@ fn describe(character: &Character) -> Value {
     if let Some(values) = figure["values"].as_object_mut() {
         values.retain(|name, value| *value != default["values"][name]);
     }
+    if let Some(details) = figure["details"].as_object_mut() {
+        details.retain(|name, value| *value != default["details"][name]);
+    }
     json!({
         "values": figure["values"],
+        "details": figure["details"],
         "look": figure["look"],
         "outfit": figure["outfit"],
     })
@@ -423,6 +455,7 @@ impl Editor<'_, '_> {
                 let mut figure = preset.ok_or("“preset” is missing")?.character();
                 figure.outfit = character.outfit;
                 figure.look = character.look;
+                figure.age_skin();
                 self.change(tool, figure)
             }
             "set_expression" => {

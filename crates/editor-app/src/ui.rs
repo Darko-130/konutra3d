@@ -21,7 +21,7 @@ use bevy_egui::{
     egui::{self, containers::menu::MenuButton},
 };
 use character_core::{
-    Character, Eyes, Garment, Language, Look, Outfit, Param, Region, Side, Slot,
+    Character, Detail, Details, Eyes, Garment, Language, Look, Outfit, Param, Region, Side, Slot,
     animation::Motion,
     expression::EXPRESSIONS,
     look::{EyeKind, SKIN_TONES},
@@ -341,6 +341,7 @@ fn templates(ui: &mut egui::Ui, lang: Language, figure: &mut ResMut<Figure>) {
                         let mut character = preset.character();
                         character.outfit = figure.0.outfit;
                         character.look = figure.0.look;
+                        character.age_skin();
                         figure.0 = character;
                     }
                 }
@@ -685,6 +686,54 @@ fn look_controls(ui: &mut egui::Ui, lang: Language, character: &mut Character) {
         });
     credits(ui, lang, look.eyes.credit().into_iter().collect());
     slots(ui, lang, &mut character.outfit, &Slot::FACE);
+    for (makeup, name) in [
+        (false, lang.pick("Skin details", "Hautdetails")),
+        (true, lang.pick("Make-up", "Make-up")),
+    ] {
+        egui::CollapsingHeader::new(egui::RichText::new(name).strong())
+            .id_salt(("details", makeup))
+            .default_open(true)
+            .show(ui, |ui| {
+                details(ui, lang, &mut character.look.details, makeup);
+            });
+    }
+}
+
+/// Strength and colour of each detail of the skin.
+fn details(ui: &mut egui::Ui, lang: Language, details: &mut Details, makeup: bool) {
+    let shown = || Detail::ALL.iter().filter(|d| d.is_makeup() == makeup);
+    // Leaves room for the colour.
+    ui.spacing_mut().slider_width = 88.0;
+    egui::Grid::new(("details", makeup))
+        .num_columns(3)
+        .min_col_width(NAME_WIDTH)
+        .show(ui, |ui| {
+            for &detail in shown() {
+                let amount = details.get_mut(detail);
+                let name = egui::Label::new(detail.label(lang))
+                    .selectable(false)
+                    .sense(egui::Sense::click());
+                let name = ui
+                    .add(name)
+                    .on_hover_text(lang.pick("Double-click: reset", "Doppelklick: zurücksetzen"));
+                if name.double_clicked() {
+                    *amount = Details::default().get(detail);
+                }
+                ui.add(egui::Slider::new(&mut amount.strength, 0..=100));
+                if detail.default_color().is_some() {
+                    ui.color_edit_button_srgb(&mut amount.color)
+                        .on_hover_text(lang.pick("Colour", "Farbe"));
+                }
+                ui.end_row();
+            }
+        });
+    let plain = shown().all(|&d| details.get(d).strength == 0);
+    let reset = egui::Button::new(lang.pick("Remove all", "Alles entfernen"));
+    if ui.add_enabled(!plain, reset).clicked() {
+        for &detail in shown() {
+            details.get_mut(detail).strength = 0;
+        }
+    }
 }
 
 /// Choice and colour for each slot. Returns whether something was put on.
