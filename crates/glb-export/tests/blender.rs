@@ -59,6 +59,12 @@ fn check(character: &Character, name: &str) {
         report["materials"].as_array().unwrap().len(),
         base.parts.len()
     );
+    // All parts of the body share the texture.
+    let textures = report["textures"].as_array().unwrap();
+    assert_eq!(textures.len(), base.parts.len());
+    for size in textures {
+        assert_eq!(*size, serde_json::json!([2048, 2048]));
+    }
     for scale in report["scales"].as_array().unwrap() {
         assert_close(scale, &[1.0; 3], "scale");
     }
@@ -112,7 +118,7 @@ fn check_dressed() {
     }
     let report = import(&morpher, &character, "dressed");
     let garments = report["garments"].as_object().unwrap();
-    assert_eq!(garments.len(), worn.len(), "{garments:?}");
+    assert_eq!(garments.len(), worn.len() + 2, "{garments:?}");
     let number = |name: &str, key: &str| garments[name][key].as_f64().unwrap();
     for garment in worn {
         let size = serde_json::json!([[512, 512]]);

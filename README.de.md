@@ -3,12 +3,14 @@
 *[English](README.md)*
 
 Desktop-App für Linux (Wayland und X11), mit der sich menschliche 3D-Charaktere
-formen lassen. Stand: **Meilenstein 8** –
+formen lassen. Stand: **Meilenstein 9** –
 Regler für Körper und Gesicht, direktes Formen mit der Maus, Haare und Kleidung, Vorlagen,
 Zufallsfiguren, Bewegungen, Undo, Speichern, Laden und GLB-Export mit Skelett.
 Die Oberfläche gibt es auf Englisch und Deutsch.
 
 ![Reiter „Gesicht“ mit Reglern und Nahansicht des Kopfes](docs/face.png)
+
+![Reiter „Look“ mit Hauttönen und Augen](docs/look.png)
 
 ![Reiter „Kleidung“ mit angezogener Figur](docs/clothes.png)
 
@@ -82,10 +84,11 @@ Alle Tastenkürzel auf einen Blick: [SHORTCUTS.de.md](SHORTCUTS.de.md)
 | Mitte ziehen oder Umschalt + ziehen | Verschieben |
 | Mausrad | Zoomen |
 | `1`–`7` | Ganzer Körper, Gesicht, Oberkörper, Beine, Seite, Rücken, Gesichtsprofil |
-| „Körper“ / „Gesicht“ / „Kleidung“ / „Bewegung“ | Reiter wechseln, die Kamera fährt mit |
+| „Körper“ / „Gesicht“ / „Look“ / „Kleidung“ / „Bewegung“ | Reiter wechseln, die Kamera fährt mit |
 | „Vorlagen“ | Eine von neun fertigen Figuren übernehmen |
-| „Zufall“ | Ganze Figur, nur Körper, nur Gesicht oder nur Kleidung würfeln |
-| „Kleidung zeigen“ aus | Haare und Kleidung im Editor ausblenden, etwa beim Formen |
+| „Zufall“ | Ganze Figur, nur Körper, nur Gesicht, nur Haut und Augen oder nur Kleidung würfeln |
+| „Farben“ aus | Graue Knetfigur ohne Augenbrauen und Wimpern, nur im Editor |
+| „Kleidung“ aus | Haare und Kleidung im Editor ausblenden, etwa beim Formen |
 | Regler ziehen | Form ändern; Zahlen lassen sich auch eintippen |
 | Doppelklick auf einen Reglernamen | Regler zurücksetzen |
 | `Leertaste` im Reiter „Bewegung“ | Anhalten und weiterspielen |
@@ -103,6 +106,21 @@ nicht gespeichert sind. Vorlagen und Zufall lassen sich rückgängig machen.
 Die App startet auf Englisch und merkt sich die gewählte Sprache in
 `~/.config/konutra3d/language` (oder unter `$XDG_CONFIG_HOME`).
 
+## Haut und Augen
+
+Der Reiter „Look“ bietet 8 Hauttöne und jede andere Farbe für Haut und Lippen, 51
+Arten von Augen (natürlich, Tiere, Fantasie, Anime und Comic; eine davon in jeder
+Farbe), 12 Arten von Augenbrauen und 3 von Wimpern. Ein neuer Hautton setzt auch
+eine passende Lippenfarbe. Vorlagen behalten den Look.
+
+Exporte enthalten Haut, Augen und Mund als eine Textur mit 2048 × 2048 Pixeln.
+Augenbrauen und Wimpern sind eigene Objekte.
+
+**20 der Augen stehen unter CC BY.** Wer eine Figur damit veröffentlicht, muss ihren
+Urheber nennen. Der Editor zeigt an, wen, und Exporte enthalten dieselbe Zeile im
+Feld `copyright`. Die ganze Liste steht in `assets/licenses/MakeHuman-look.md`. Alle
+anderen Augen sind CC0.
+
 ## Haare und Kleidung
 
 Der Reiter „Kleidung“ bietet 10 Frisuren, 8 Oberteile, 6 Unterteile und 3 Paar
@@ -116,7 +134,7 @@ kann am Saum noch ein Bein durchscheinen.
 
 Beide Exporte enthalten die Kleidung als eigene Objekte am selben Skelett, jeweils
 mit eigenem Material und einer grauen Textur, die mit der gewählten Farbe
-multipliziert wird. „Kleidung zeigen“ hat auf den Export keinen Einfluss.
+multipliziert wird. „Kleidung“ und „Farben“ haben auf den Export keinen Einfluss.
 
 ## Bewegungen
 
@@ -234,6 +252,10 @@ MakeHuman 1.1.1. In den Dateien von 2016 steht noch die AGPL; inzwischen hat
 MakeHuman sie unter CC0 1.0 freigegeben. Einzelheiten stehen in
 `assets/licenses/MakeHuman-clothes.md`.
 
+Haut und Augen (`assets/look/`) stammen aus den Paketen `skins01` und
+`system_eye_materials01` bis `03` der MakeHuman-Community. Urheber und Lizenzen
+stehen in `assets/licenses/MakeHuman-look.md`.
+
 Die Dateien lassen sich neu erzeugen:
 
 ```sh
@@ -245,4 +267,7 @@ dpkg-deb -x makehuman-data_1.1.1-1_all.deb kleidung
 python3 crates/asset-baker/garments.py kleidung/usr/share/makehuman/data \
     makehuman/makehuman/data/3dobjs/base.obj . assets/garments
 cargo run --release -p asset-baker -- makehuman garments.json assets
+# Vorher die vier Pakete in je einen Ordner entpacken.
+python3 crates/asset-baker/look.py makehuman/makehuman/data/3dobjs/base.obj \
+    assets/look skins01 eyes01 eyes02 eyes03
 ```

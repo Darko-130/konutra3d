@@ -5,7 +5,7 @@ use crate::{
     document::{Action, Document, Leave},
     language::UiLanguage,
     motion::Playback,
-    scene::{Editing, Figure, FigureHeight, ShowOutfit},
+    scene::{Editing, Figure, FigureHeight, Visible},
     sculpt::Sculpt,
 };
 use bevy::{
@@ -20,7 +20,9 @@ use bevy_egui::{
     egui::{self, containers::menu::MenuButton},
 };
 use character_core::{
-    Character, Garment, Language, Outfit, Param, Region, Side, Slot, animation::Motion,
+    Character, Eyes, Garment, Language, Look, Outfit, Param, Region, Side, Slot,
+    animation::Motion,
+    look::{EyeKind, SKIN_TONES},
     presets::PRESETS,
 };
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -34,6 +36,7 @@ enum Tab {
     #[default]
     Body,
     Face,
+    Look,
     Outfit,
     Motion,
 }
@@ -82,7 +85,7 @@ fn side_panel(
     mut actions: MessageWriter<Action>,
     mut playback: ResMut<Playback>,
     mut language: ResMut<UiLanguage>,
-    mut show: ResMut<ShowOutfit>,
+    mut visible: ResMut<Visible>,
     mut tab: Local<Tab>,
     camera: Single<(&mut Camera, &mut OrbitCamera)>,
 ) -> Result {
@@ -111,7 +114,7 @@ fn side_panel(
                         "Drag: rotate · Space: pause",
                         "Ziehen: drehen · Leertaste: anhalten",
                     ),
-                    Tab::Body | Tab::Face | Tab::Outfit => lang.pick(
+                    Tab::Body | Tab::Face | Tab::Look | Tab::Outfit => lang.pick(
                         "Drag the body: shape · beside it: rotate",
                         "Am Körper ziehen: formen · daneben: drehen",
                     ),
@@ -158,23 +161,24 @@ fn side_panel(
                 let name = lang.pick("Height", "Körpergröße");
                 ui.horizontal(|ui| {
                     ui.label(format!("{name}: {:.0} cm", height.0 * 100.0));
-                    if !figure.0.outfit.is_empty() {
-                        let mut on = show.0;
-                        ui.checkbox(&mut on, lang.pick("Show clothes", "Kleidung zeigen"))
-                            .on_hover_text(lang.pick(
-                                "Only for this view. Exports always include the clothes.",
-                                "Nur für diese Ansicht. Exporte enthalten die Kleidung immer.",
-                            ));
-                        if on != show.0 {
-                            show.0 = on;
-                        }
+                    let mut wanted = *visible;
+                    let hint = lang.pick(
+                        "Only for this view. Exports always include everything.",
+                        "Nur für diese Ansicht. Exporte enthalten immer alles.",
+                    );
+                    ui.checkbox(&mut wanted.colors, lang.pick("Colours", "Farben"))
+                        .on_hover_text(hint);
+                    if figure.0.outfit.is_dressed() {
+                        ui.checkbox(&mut wanted.clothes, lang.pick("Clothes", "Kleidung"))
+                            .on_hover_text(hint);
                     }
+                    visible.set_if_neq(wanted);
                 });
             }
             let regions = match *tab {
                 Tab::Body => Region::BODY,
                 Tab::Face => Region::FACE,
-                Tab::Outfit => &[],
+                Tab::Look | Tab::Outfit => &[],
                 Tab::Motion => Region::MOTION,
             };
             egui::ScrollArea::vertical()
@@ -187,9 +191,17 @@ fn side_panel(
                     match *tab {
                         Tab::Body | Tab::Face => symmetry(ui, lang, &mut editing, &mut edited),
                         Tab::Outfit => {
-                            let put_on = outfit_controls(ui, lang, &mut edited.outfit);
-                            if put_on && !show.0 {
-                                show.0 = true;
+                            let put_on = slots(ui, lang, &mut edited.outfit, &Slot::CLOTHES);
+                            if put_on && !visible.clothes {
+                                visible.clothes = true;
+                            }
+                            take_off_button(ui, lang, &mut edited.outfit);
+                        }
+                        Tab::Look => {
+                            look_controls(ui, lang, &mut edited);
+                            let changed = [&edited, &figure.0].map(|c| (c.look, c.outfit));
+                            if changed[0] != changed[1] && !visible.colors {
+                                visible.colors = true;
                             }
                         }
                         Tab::Motion => {}
@@ -312,6 +324,7 @@ fn templates(ui: &mut egui::Ui, lang: Language, figure: &mut ResMut<Figure>) {
                     if ui.button(preset.name(lang)).clicked() {
                         let mut character = preset.character();
                         character.outfit = figure.0.outfit;
+                        character.look = figure.0.look;
                         figure.0 = character;
                     }
                 }
@@ -329,13 +342,22 @@ fn templates(ui: &mut egui::Ui, lang: Language, figure: &mut ResMut<Figure>) {
                 ] {
                     if ui.button(name).clicked() {
                         figure.0.randomize(regions, seed());
+                        if regions.len() == whole.len() {
+                            figure.0.randomize_look(seed());
+                        }
                     }
+                }
+                if ui
+                    .button(lang.pick("Skin and eyes only", "Nur Haut und Augen"))
+                    .clicked()
+                {
+                    figure.0.randomize_look(seed());
                 }
                 if ui
                     .button(lang.pick("Clothes only", "Nur Kleidung"))
                     .clicked()
                 {
-                    figure.0.outfit = Outfit::random(seed());
+                    figure.0.outfit.randomize(seed());
                 }
             },
         );
@@ -475,10 +497,14 @@ fn view_buttons(ui: &mut egui::Ui, lang: Language, orbit: &mut OrbitCamera) {
 
 /// On a change the camera moves to the matching view.
 fn tabs(ui: &mut egui::Ui, lang: Language, tab: &mut Tab, orbit: &mut OrbitCamera) {
-    ui.columns(4, |columns| {
-        for (index, (target, name, view)) in [
+    ui.horizontal(|ui| {
+        // Little space for five names.
+        ui.spacing_mut().item_spacing.x = 2.0;
+        ui.spacing_mut().button_padding.x = 4.0;
+        for (target, name, view) in [
             (Tab::Body, lang.pick("Body", "Körper"), ViewPreset::Body),
             (Tab::Face, lang.pick("Face", "Gesicht"), ViewPreset::Face),
+            (Tab::Look, "Look", ViewPreset::Face),
             (
                 Tab::Outfit,
                 lang.pick("Clothes", "Kleidung"),
@@ -489,13 +515,10 @@ fn tabs(ui: &mut egui::Ui, lang: Language, tab: &mut Tab, orbit: &mut OrbitCamer
                 lang.pick("Motion", "Bewegung"),
                 ViewPreset::Body,
             ),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let ui = &mut columns[index];
+        ] {
             let button = egui::Button::selectable(*tab == target, name)
-                .min_size(egui::vec2(ui.available_width(), 28.0));
+                .wrap_mode(egui::TextWrapMode::Extend)
+                .min_size(egui::vec2(60.0, 28.0));
             if ui.add(button).clicked() && *tab != target {
                 *tab = target;
                 orbit.show(view);
@@ -504,8 +527,76 @@ fn tabs(ui: &mut egui::Ui, lang: Language, tab: &mut Tab, orbit: &mut OrbitCamer
     });
 }
 
-/// Returns whether something was put on.
-fn outfit_controls(ui: &mut egui::Ui, lang: Language, outfit: &mut Outfit) -> bool {
+/// Skin, lips, eyes, eyebrows and eyelashes.
+fn look_controls(ui: &mut egui::Ui, lang: Language, character: &mut Character) {
+    let look = &mut character.look;
+    ui.add_space(4.0);
+    ui.label(lang.pick("Skin tone", "Hautton"));
+    ui.horizontal(|ui| {
+        for tone in SKIN_TONES {
+            let [r, g, b] = tone;
+            let button = egui::Button::new("")
+                .fill(egui::Color32::from_rgb(r, g, b))
+                .min_size(egui::vec2(31.0, 26.0))
+                .selected(false);
+            let button = if look.skin == tone {
+                button.stroke(egui::Stroke::new(2.0, egui::Color32::WHITE))
+            } else {
+                button
+            };
+            if ui.add(button).clicked() {
+                let Look { skin, lips, .. } = Look::with_skin(tone);
+                (look.skin, look.lips) = (skin, lips);
+            }
+        }
+    });
+    let custom = look.eyes == Eyes::Custom;
+    egui::Grid::new("colors")
+        .num_columns(4)
+        .spacing([8.0, 8.0])
+        .show(ui, |ui| {
+            ui.label(lang.pick("Skin", "Haut"));
+            ui.color_edit_button_srgb(&mut look.skin);
+            ui.label(lang.pick("Lips", "Lippen"));
+            ui.color_edit_button_srgb(&mut look.lips);
+        });
+    ui.add_space(4.0);
+    egui::Grid::new("eyes")
+        .num_columns(3)
+        .min_col_width(64.0)
+        .spacing([8.0, 8.0])
+        .show(ui, |ui| {
+            ui.label(lang.pick("Eyes", "Augen"));
+            egui::ComboBox::from_id_salt("eyes")
+                .width(160.0)
+                .height(420.0)
+                .selected_text(look.eyes.label(lang))
+                .show_ui(ui, |ui| {
+                    for kind in EyeKind::ALL {
+                        ui.weak(kind.label(lang));
+                        for &eyes in Eyes::ALL.iter().filter(|eyes| eyes.kind() == kind) {
+                            ui.selectable_value(&mut look.eyes, eyes, eyes.label(lang));
+                        }
+                    }
+                });
+            if custom {
+                ui.color_edit_button_srgb(&mut look.iris);
+            }
+            ui.end_row();
+        });
+    if let Some(credit) = look.eyes.credit() {
+        let hint = lang.pick(
+            "Please name the author when you publish the figure:",
+            "Bitte beim Veröffentlichen der Figur den Urheber nennen:",
+        );
+        ui.weak(hint);
+        ui.weak(credit);
+    }
+    slots(ui, lang, &mut character.outfit, &Slot::FACE);
+}
+
+/// Choice and colour for each slot. Returns whether something was put on.
+fn slots(ui: &mut egui::Ui, lang: Language, outfit: &mut Outfit, slots: &[Slot]) -> bool {
     let mut put_on = false;
     ui.add_space(4.0);
     egui::Grid::new("outfit")
@@ -513,19 +604,19 @@ fn outfit_controls(ui: &mut egui::Ui, lang: Language, outfit: &mut Outfit) -> bo
         .min_col_width(64.0)
         .spacing([8.0, 8.0])
         .show(ui, |ui| {
-            for slot in Slot::ALL {
+            for &slot in slots {
                 ui.label(slot.label(lang));
                 let nothing = lang.pick("None", "Nichts");
                 let current = outfit.get(slot);
                 egui::ComboBox::from_id_salt(slot.id())
-                    .width(170.0)
+                    .width(160.0)
                     .height(320.0)
                     .selected_text(current.map_or(nothing, |garment| garment.label(lang)))
                     .show_ui(ui, |ui| {
                         if ui.selectable_label(current.is_none(), nothing).clicked() {
                             outfit.take_off(slot);
                         }
-                        for &garment in Garment::ALL.iter().filter(|g| g.slot() == slot) {
+                        for garment in Garment::of(slot) {
                             let chosen = current == Some(garment);
                             if ui.selectable_label(chosen, garment.label(lang)).clicked() {
                                 outfit.wear(garment);
@@ -543,18 +634,19 @@ fn outfit_controls(ui: &mut egui::Ui, lang: Language, outfit: &mut Outfit) -> bo
             }
         });
     ui.add_space(4.0);
+    put_on
+}
+
+fn take_off_button(ui: &mut egui::Ui, lang: Language, outfit: &mut Outfit) {
     if ui
         .add_enabled(
-            !outfit.is_empty(),
+            outfit.is_dressed(),
             egui::Button::new(lang.pick("Take everything off", "Alles ausziehen")),
         )
         .clicked()
     {
-        for slot in Slot::ALL {
-            outfit.take_off(slot);
-        }
+        *outfit = outfit.undressed();
     }
-    put_on
 }
 
 fn motion_controls(ui: &mut egui::Ui, lang: Language, playback: &mut Playback) {

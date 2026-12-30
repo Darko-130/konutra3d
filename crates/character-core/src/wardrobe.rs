@@ -171,7 +171,7 @@ impl Wardrobe {
             if !valid {
                 return Err(AssetError::InvalidData("references of a garment"));
             }
-            let hair = id.slot() == Slot::Hair;
+            let hair = !matches!(id.slot(), Slot::Top | Slot::Bottom | Slot::Shoes);
             garment.clearance = garment
                 .hang(&figure.anchors)
                 .iter()
@@ -209,7 +209,7 @@ impl Wardrobe {
         let above = match slot {
             Slot::Bottom => Slot::Top,
             Slot::Shoes => Slot::Bottom,
-            Slot::Hair | Slot::Top => return None,
+            Slot::Hair | Slot::Top | Slot::Brows | Slot::Lashes => return None,
         };
         Some(hem(&self.get(outfit.get(above)?).mesh))
     }
@@ -223,7 +223,7 @@ impl Wardrobe {
         let covers_up_to = match garment.slot() {
             Slot::Top => outfit.get(Slot::Bottom).map(|_| TOP_OVERLAP),
             Slot::Bottom => outfit.get(Slot::Shoes).map(|_| TROUSERS_OVERLAP),
-            Slot::Hair | Slot::Shoes => None,
+            Slot::Hair | Slot::Shoes | Slot::Brows | Slot::Lashes => None,
         };
         let covers_up_to = covers_up_to.map(|overlap| hem(&mesh.mesh) + overlap);
         let points = positions.iter_mut().zip(&mesh.mesh.positions);
@@ -306,6 +306,7 @@ mod tests {
                     Slot::Top => [0.4, 0.92],
                     Slot::Bottom => [0.02, 0.7],
                     Slot::Shoes => [-0.04, 0.2],
+                    Slot::Brows | Slot::Lashes => [0.86, 0.98],
                 };
                 assert!(
                     low[1] >= from * height && high[1] <= to * height,
@@ -347,12 +348,15 @@ mod tests {
 
         let naked = dress(&[]);
         assert_eq!(naked.body, *base);
-        assert!(naked.garments.is_empty());
+        assert_eq!(naked.garments.len(), Slot::FACE.len());
 
         let alone = dress(&[Garment::Jeans]);
         let below = dress(&[Garment::Jeans, Garment::TShirt]);
         let cropped = dress(&[Garment::Jeans, Garment::CropTop]);
-        let triangles = |dressed: &Dressed| dressed.garments.last().unwrap().1.triangles.len();
+        let triangles = |dressed: &Dressed| {
+            let jeans = dressed.garments.iter().find(|(g, _)| *g == Garment::Jeans);
+            jeans.unwrap().1.triangles.len()
+        };
         assert!(triangles(&below) < triangles(&alone));
         assert_eq!(triangles(&cropped), triangles(&alone));
         assert!(below.body.triangles.len() < alone.body.triangles.len());
@@ -395,8 +399,10 @@ mod tests {
         assert_eq!(naked.positions[..], naked.anchors[..naked.positions.len()]);
         for &garment in Garment::ALL {
             let mesh = morpher.wardrobe().get(garment);
-            assert_eq!(mesh.hides.is_empty(), garment.slot() == Slot::Hair);
-            assert!(!mesh.tucks.is_empty(), "{garment:?}");
+            let clothes = matches!(garment.slot(), Slot::Top | Slot::Bottom | Slot::Shoes);
+            assert_eq!(mesh.hides.is_empty(), !clothes);
+            let face = Slot::FACE.contains(&garment.slot());
+            assert_eq!(mesh.tucks.is_empty(), face, "{garment:?}");
         }
         character.outfit.wear(Garment::LongHair);
         let figure = morpher.figure(&character);
@@ -415,7 +421,7 @@ mod tests {
             let garment_mesh = morpher.wardrobe().get(garment);
             let mesh = &garment_mesh.mesh;
             assert!(mesh.parts[0].name == TINTED && mesh.parts[0].triangle_count > 0);
-            if garment.slot() == Slot::Hair {
+            if matches!(garment.slot(), Slot::Hair | Slot::Brows | Slot::Lashes) {
                 // Strands may face any way.
                 continue;
             }

@@ -56,6 +56,9 @@ fn bake(source: &Path, garments: &Path, output: &Path) -> Result<String, String>
         .prepare(mesh, skeleton.bones.len())
         .map_err(|e| e.to_string())?;
     for (garment, id) in wardrobe.garments.iter_mut().zip(Garment::ALL) {
+        if Slot::FACE.contains(&id.slot()) {
+            continue;
+        }
         let path = output.join("garments").join(format!("{}.png", id.id()));
         let hair = (id.slot() == Slot::Hair)
             .then(|| image::open(&path).map(|image| image.to_luma_alpha8()))

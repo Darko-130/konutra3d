@@ -1,6 +1,6 @@
 //! Reads the groups we need from MakeHuman's `base.obj`.
 
-use character_core::{BaseMesh, Part, RenderVertex};
+use character_core::{BaseMesh, Part, RenderVertex, look::EYE_AREA};
 use std::collections::HashMap;
 
 /// Groups to keep. Helper geometry for clothes and hair and the joint cubes are
@@ -13,6 +13,9 @@ const PARTS: [(&str, &str); 6] = [
     ("helper-lower-teeth", "teeth.lower"),
     ("helper-tongue", "tongue"),
 ];
+
+/// Angle from the direction of view to the edge of the eye's texture.
+const EYE_ANGLE: f32 = 82.0 * std::f32::consts::PI / 180.0;
 
 /// MakeHuman works in decimetres.
 pub const METRES_PER_UNIT: f32 = 0.1;
@@ -98,6 +101,10 @@ pub fn parse(source: &str) -> Result<Obj, String> {
         });
     }
 
+    for name in ["eye.L", "eye.R"] {
+        lay_out_eye(&mut mesh, name).ok_or("an eye is missing")?;
+    }
+
     // Put the feet on the floor.
     let ground = character_core::mesh::bounds(&mesh.positions).0[1];
     for p in &mut mesh.positions {
@@ -112,6 +119,30 @@ pub fn parse(source: &str) -> Result<Obj, String> {
         ids: position_ids,
         points,
     })
+}
+
+/// Lays out an eye so that its texture shows it from the front. Distances from the
+/// centre of the texture are angles.
+fn lay_out_eye(mesh: &mut BaseMesh, name: &str) -> Option<()> {
+    let part = mesh.parts.iter().find(|part| part.name == name)?;
+    let first = part.first_triangle as usize;
+    let count = part.triangle_count as usize;
+    let mut vertices = mesh.triangles[first..first + count].as_flattened().to_vec();
+    vertices.sort_unstable();
+    vertices.dedup();
+    let point = |vertex: u32| mesh.positions[mesh.vertices[vertex as usize].position as usize];
+    let points: Vec<_> = vertices.iter().map(|&vertex| point(vertex)).collect();
+    let (low, high) = character_core::mesh::bounds(&points);
+    for (vertex, p) in vertices.into_iter().zip(points) {
+        let [x, y, z] = std::array::from_fn(|axis| p[axis] - (low[axis] + high[axis]) / 2.0);
+        let beside = x.hypot(y);
+        // The back is out of sight.
+        let radius = (beside.atan2(z) / EYE_ANGLE).min(1.0);
+        let [u, v] = [x, -y].map(|along| 0.5 + 0.5 * radius * along / beside.max(1e-6));
+        mesh.vertices[vertex as usize].uv =
+            [EYE_AREA[0] + u * EYE_AREA[2], EYE_AREA[1] + v * EYE_AREA[2]];
+    }
+    Some(())
 }
 
 pub fn numbers<'a, const N: usize>(words: impl Iterator<Item = &'a str>) -> Option<[f32; N]> {
@@ -136,11 +167,12 @@ mod tests {
     fn keeps_wanted_groups_and_converts_units() {
         let mut source = String::from(
             "v 0 5 0\nv 10 5 0\nv 10 15 0\nv 0 15 0\nv 99 -99 0\n\
-             vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n\
+             vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nvt 0 0.5\n\
              g helper-skirt\nf 5/1 1/2 2/3\n",
         );
         for (group, _) in PARTS {
-            source += &format!("g {group}\nf 1/1 2/2 3/3 4/4\n");
+            let uv = if group.ends_with("eye") { 5 } else { 1 };
+            source += &format!("g {group}\nf 1/{uv} 2/2 3/3 4/4\n");
         }
         let Obj { mesh, ids, .. } = parse(&source).unwrap();
         assert_eq!(ids.len(), 4);
@@ -148,6 +180,8 @@ mod tests {
         assert_eq!(mesh.positions[0], [0.0, 0.0, 0.0]);
         assert_eq!(mesh.positions[2], [1.0, 1.0, 0.0]);
         assert_eq!(mesh.vertices[0].uv, [0.0, 1.0]);
+        // Eyes have a layout of their own.
+        assert_ne!(mesh.vertices[4].uv, [0.0, 0.5]);
         assert_eq!(mesh.triangles[..2], [[0, 1, 2], [0, 2, 3]]);
         assert_eq!(mesh.parts.len(), PARTS.len());
     }

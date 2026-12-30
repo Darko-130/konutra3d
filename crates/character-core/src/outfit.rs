@@ -1,4 +1,5 @@
-//! Hair, clothes and shoes that a figure wears, and their colours.
+//! Hair, clothes and shoes that a figure wears, and their colours. Eyebrows and
+//! eyelashes work the same way.
 
 use crate::Language;
 
@@ -8,10 +9,23 @@ pub enum Slot {
     Top,
     Bottom,
     Shoes,
+    Brows,
+    Lashes,
 }
 
 impl Slot {
-    pub const ALL: [Self; 4] = [Self::Hair, Self::Top, Self::Bottom, Self::Shoes];
+    pub const ALL: [Self; 6] = [
+        Self::Hair,
+        Self::Top,
+        Self::Bottom,
+        Self::Shoes,
+        Self::Brows,
+        Self::Lashes,
+    ];
+    /// What can be taken off.
+    pub const CLOTHES: [Self; 4] = [Self::Hair, Self::Top, Self::Bottom, Self::Shoes];
+    /// What belongs to the look of the face.
+    pub const FACE: [Self; 2] = [Self::Brows, Self::Lashes];
 
     pub fn label(self, language: Language) -> &'static str {
         let (english, german) = match self {
@@ -19,6 +33,8 @@ impl Slot {
             Self::Top => ("Top", "Oberteil"),
             Self::Bottom => ("Bottom", "Unterteil"),
             Self::Shoes => ("Shoes", "Schuhe"),
+            Self::Brows => ("Eyebrows", "Augenbrauen"),
+            Self::Lashes => ("Eyelashes", "Wimpern"),
         };
         language.pick(english, german)
     }
@@ -30,6 +46,8 @@ impl Slot {
             Self::Top => "Top",
             Self::Bottom => "Bottom",
             Self::Shoes => "Shoes",
+            Self::Brows => "Brows",
+            Self::Lashes => "Lashes",
         }
     }
 
@@ -39,6 +57,8 @@ impl Slot {
             Self::Top => [84, 128, 172],
             Self::Bottom => [66, 82, 116],
             Self::Shoes => [96, 80, 70],
+            Self::Brows => [70, 48, 34],
+            Self::Lashes => [28, 22, 20],
         }
     }
 }
@@ -50,6 +70,11 @@ macro_rules! garments {
 
         impl Garment {
             pub const ALL: &'static [Self] = &[$(Self::$name),*];
+
+            /// All that belong in a slot.
+            pub fn of(slot: Slot) -> impl Iterator<Item = Self> {
+                Self::ALL.iter().copied().filter(move |garment| garment.slot() == slot)
+            }
 
             pub fn slot(self) -> Slot {
                 match self { $(Self::$name => Slot::$slot),* }
@@ -105,6 +130,21 @@ garments! {
     Sneakers,     Shoes,  "Sneakers",       "Sneaker";
     LeatherShoes, Shoes,  "Leather shoes",  "Lederschuhe";
     CasualShoes,  Shoes,  "Casual shoes",   "Freizeitschuhe";
+    NaturalBrows,      Brows,  "Natural",       "Natürlich";
+    StrongBrows,       Brows,  "Strong",        "Kräftig";
+    AngledBrows,       Brows,  "Angled",        "Geschwungen";
+    StraightBrows,     Brows,  "Straight",      "Gerade";
+    FlatBrows,         Brows,  "Flat",          "Flach";
+    ThinArchedBrows,   Brows,  "Thin, arched",  "Dünn, gebogen";
+    ThinStraightBrows, Brows,  "Thin, straight", "Dünn, gerade";
+    SoftBrows,         Brows,  "Soft",          "Weich";
+    BushyBrows,        Brows,  "Bushy",         "Buschig";
+    CurvedBrows,       Brows,  "Curved",        "Bogenförmig";
+    LightBrows,        Brows,  "Light",         "Zart";
+    ThickBrows,        Brows,  "Thick",         "Dicht";
+    LightLashes,       Lashes, "Light",         "Zart";
+    FullLashes,        Lashes, "Full",          "Voll";
+    DramaticLashes,    Lashes, "Dramatic",      "Auffällig";
 }
 
 /// What a figure wears. Colours stay when a garment is changed or taken off.
@@ -116,12 +156,15 @@ pub struct Outfit {
 }
 
 impl Default for Outfit {
-    /// Nothing on.
+    /// Eyebrows and eyelashes, but no clothes.
     fn default() -> Self {
-        Self {
+        let mut outfit = Self {
             garments: [None; Slot::ALL.len()],
             colors: Slot::ALL.map(Slot::default_color),
-        }
+        };
+        outfit.wear(Garment::NaturalBrows);
+        outfit.wear(Garment::LightLashes);
+        outfit
     }
 }
 
@@ -146,12 +189,23 @@ impl Outfit {
         self.colors[slot as usize] = color;
     }
 
+    /// Without hair, clothes and shoes.
+    pub fn undressed(mut self) -> Self {
+        for slot in Slot::CLOTHES {
+            self.take_off(slot);
+        }
+        self
+    }
+
     /// Everything that is on.
     pub fn worn(&self) -> impl Iterator<Item = Garment> {
         self.garments.into_iter().flatten()
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.worn().next().is_none()
+    /// Whether there are hair, clothes or shoes.
+    pub fn is_dressed(&self) -> bool {
+        Slot::CLOTHES
+            .into_iter()
+            .any(|slot| self.get(slot).is_some())
     }
 }

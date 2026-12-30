@@ -4,18 +4,23 @@ use bevy::{
     asset::RenderAssetUsages,
     camera::visibility::NoFrustumCulling,
     image::{
-        CompressedImageFormats, ImageAddressMode, ImageSampler, ImageSamplerDescriptor, ImageType,
+        CompressedImageFormats, ImageAddressMode, ImageFilterMode, ImageSampler,
+        ImageSamplerDescriptor, ImageType,
     },
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use character_core::{
-    BaseMesh, Character, Garment, Morpher, Param, Side, Slot,
+    BaseMesh, Character, Garment, Look, Morpher, Param, Side, Slot, look,
     mesh::bounds,
     wardrobe::{HAIR_CUTOFF, TINTED, UNTINTED},
     zones::ZoneMap,
 };
 use std::collections::HashMap;
+
+/// Matte, neutral tone.
+const CLAY: Color = Color::srgb(0.55, 0.55, 0.55);
 
 /// Factor on the material colour, warm instead of grey.
 const HIGHLIGHT_TINT: [f32; 4] = [1.5, 1.05, 0.6, 1.0];
@@ -24,9 +29,13 @@ const HIGHLIGHT_TINT: [f32; 4] = [1.5, 1.05, 0.6, 1.0];
 #[derive(Resource, Default)]
 pub struct Figure(pub Character);
 
-/// Whether the figure shows what it wears. The body is easier to shape without.
-#[derive(Resource)]
-pub struct ShowOutfit(pub bool);
+/// What of the figure is visible. The body is easier to shape without the rest.
+#[derive(Resource, Clone, Copy, PartialEq)]
+pub struct Visible {
+    pub clothes: bool,
+    /// Otherwise it looks like grey clay, without eyebrows and eyelashes.
+    pub colors: bool,
+}
 
 /// Measured body height of the current figure in metres, without shoes.
 #[derive(Resource, Default)]
@@ -113,7 +122,10 @@ impl Plugin for ScenePlugin {
                 symmetric: true,
                 side: Side::Left,
             })
-            .insert_resource(ShowOutfit(true))
+            .insert_resource(Visible {
+                clothes: true,
+                colors: true,
+            })
             .init_resource::<Highlight>()
             .init_resource::<Figure>()
             .init_resource::<FigureHeight>()
@@ -127,9 +139,9 @@ impl Plugin for ScenePlugin {
                 Update,
                 (
                     allow_asymmetry.run_if(resource_changed::<Figure>),
-                    (dress, shape_figure)
+                    (color, dress, shape_figure)
                         .chain()
-                        .run_if(resource_changed::<Figure>.or_else(resource_changed::<ShowOutfit>))
+                        .run_if(resource_changed::<Figure>.or_else(resource_changed::<Visible>))
                         .in_set(ShapeSet),
                     paint
                         .run_if(resource_changed::<Highlight>.or_else(resource_changed::<Shape>))
@@ -150,9 +162,8 @@ fn spawn_character(
         FigureMesh,
         NoFrustumCulling,
         Mesh3d(meshes.add(to_bevy_mesh(shaper.0.base()))),
-        // Matte, neutral tone.
         MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgb(0.55, 0.55, 0.55),
+            base_color: CLAY,
             perceptual_roughness: 0.85,
             reflectance: 0.3,
             ..default()
@@ -161,12 +172,122 @@ fn spawn_character(
 }
 
 /// What is visible of the figure.
-fn shown(figure: &Figure, outfit: &ShowOutfit) -> Character {
+fn shown(figure: &Figure, visible: &Visible) -> Character {
     let mut character = figure.0.clone();
-    if !outfit.0 {
-        character.outfit = Default::default();
+    if !visible.clothes {
+        character.outfit = character.outfit.undressed();
+    }
+    if !visible.colors {
+        for slot in Slot::FACE {
+            character.outfit.take_off(slot);
+        }
     }
     character
+}
+
+/// Paints skin, eyes and mouth anew when their colours change.
+fn color(
+    figure: Res<Figure>,
+    visible: Res<Visible>,
+    body: Single<&MeshMaterial3d<StandardMaterial>, With<FigureMesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+    mut painted: Local<Option<Option<Look>>>,
+) {
+    let look = visible.colors.then_some(figure.0.look);
+    if *painted == Some(look) {
+        return;
+    }
+    *painted = Some(look);
+    let Some(mut material) = materials.get_mut(&body.0) else {
+        return;
+    };
+    let old = [
+        material.base_color_texture.take(),
+        material.metallic_roughness_texture.take(),
+    ];
+    for texture in old.iter().flatten() {
+        images.remove(texture);
+    }
+    if let Some(look) = look {
+        material.base_color = Color::WHITE;
+        material.base_color_texture = Some(images.add(body_texture(&look)));
+        material.perceptual_roughness = 1.0;
+        material.metallic_roughness_texture = Some(images.add(body_gloss()));
+    } else {
+        material.base_color = CLAY;
+        material.perceptual_roughness = 0.85;
+    }
+}
+
+/// With smaller versions of itself, otherwise the pores would flicker from afar.
+fn body_texture(look: &Look) -> Image {
+    let mut data = look.texture();
+    let mut size = look::SIZE;
+    let mut start = 0;
+    let mut levels = 1;
+    while size > 1 {
+        let half = size / 2;
+        let mut next = Vec::with_capacity(half * half * 4);
+        let level = data[start..].as_chunks::<4>().0;
+        for rows in level.chunks_exact(2 * size) {
+            let (upper, lower) = rows.split_at(size);
+            for (a, b) in upper
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .zip(lower.as_chunks::<2>().0)
+            {
+                next.extend(std::array::from_fn::<u8, 4, _>(|i| {
+                    let sum = [a[0], a[1], b[0], b[1]].map(|p| u16::from(p[i]));
+                    (sum.iter().sum::<u16>() / 4) as u8
+                }));
+            }
+        }
+        start = data.len();
+        data.extend(next);
+        size = half;
+        levels += 1;
+    }
+    let mut image = square(look::SIZE, TextureFormat::Rgba8UnormSrgb);
+    image.data = Some(data);
+    image.texture_descriptor.mip_level_count = levels;
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        mipmap_filter: ImageFilterMode::Linear,
+        ..ImageSamplerDescriptor::linear()
+    });
+    image
+}
+
+/// Eyes are shiny and skin is not. The green channel holds the roughness.
+fn body_gloss() -> Image {
+    const SIZE: usize = 128;
+    let mut image = square(SIZE, TextureFormat::Rgba8Unorm);
+    let [left, top, side] = look::EYE_AREA.map(|x| x * SIZE as f32);
+    let mut data = Vec::with_capacity(SIZE * SIZE * 4);
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let [x, y] = [x, y].map(|at| at as f32 + 0.5);
+            let eye = x >= left && x < left + side && y >= top && y < top + side;
+            data.extend([0, if eye { 40 } else { 205 }, 0, 255]);
+        }
+    }
+    image.data = Some(data);
+    image
+}
+
+fn square(size: usize, format: TextureFormat) -> Image {
+    let size = Extent3d {
+        width: size as u32,
+        height: size as u32,
+        depth_or_array_layers: 1,
+    };
+    Image::new_uninit(
+        size,
+        TextureDimension::D2,
+        format,
+        RenderAssetUsages::RENDER_WORLD,
+    )
 }
 
 /// Creates the garments anew when the figure changes its clothes.
@@ -174,7 +295,7 @@ fn shown(figure: &Figure, outfit: &ShowOutfit) -> Character {
 fn dress(
     mut commands: Commands,
     figure: Res<Figure>,
-    show: Res<ShowOutfit>,
+    visible: Res<Visible>,
     shaper: Res<Shaper>,
     worn: Query<(Entity, &Worn)>,
     body: Single<&Mesh3d, With<FigureMesh>>,
@@ -183,7 +304,7 @@ fn dress(
     mut images: ResMut<Assets<Image>>,
     mut known: Local<HashMap<Garment, Handle<StandardMaterial>>>,
 ) {
-    let outfit = shown(&figure, &show).outfit;
+    let outfit = shown(&figure, &visible).outfit;
     if worn.iter().count() == outfit.worn().count()
         && worn
             .iter()
@@ -230,10 +351,10 @@ fn garment_material(garment: Garment, images: &mut Assets<Image>) -> StandardMat
     );
     StandardMaterial {
         base_color_texture: Some(images.add(texture.expect("covered by tests: valid PNG"))),
-        alpha_mode: if garment.slot() == Slot::Hair {
-            AlphaMode::Mask(HAIR_CUTOFF)
-        } else {
-            AlphaMode::Opaque
+        alpha_mode: match garment.slot() {
+            Slot::Hair => AlphaMode::Mask(HAIR_CUTOFF),
+            Slot::Brows | Slot::Lashes => AlphaMode::Blend,
+            Slot::Top | Slot::Bottom | Slot::Shoes => AlphaMode::Opaque,
         },
         double_sided: true,
         cull_mode: None,
@@ -246,7 +367,7 @@ fn garment_material(garment: Garment, images: &mut Assets<Image>) -> StandardMat
 #[expect(clippy::too_many_arguments, reason = "inputs of a Bevy system")]
 fn shape_figure(
     figure: Res<Figure>,
-    show: Res<ShowOutfit>,
+    visible: Res<Visible>,
     shaper: Res<Shaper>,
     mut worn: Query<(&mut Worn, &Mesh3d), Without<FigureMesh>>,
     mut height: ResMut<FigureHeight>,
@@ -254,7 +375,7 @@ fn shape_figure(
     handle: Single<&Mesh3d, With<FigureMesh>>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
-    let shaped = shaper.0.figure(&shown(&figure, &show));
+    let shaped = shaper.0.figure(&shown(&figure, &visible));
     for (mut worn, handle) in &mut worn {
         let garment = shaper.0.wardrobe().get(worn.garment);
         worn.positions = shaper
@@ -392,12 +513,13 @@ fn spawn_floor(
     ));
 }
 
-/// Key light with shadows, weak fill light and rim light from behind.
+/// Key light, weak fill light and rim light from behind. Without shadows the rim
+/// light would shine through the head into mouth and ears.
 fn spawn_lights(mut commands: Commands) {
     for (from, illuminance, shadows) in [
         (Vec3::new(-2.0, 3.0, 3.0), 5500.0, true),
         (Vec3::new(3.0, 1.5, 2.0), 1000.0, false),
-        (Vec3::new(1.0, 2.5, -3.0), 4000.0, false),
+        (Vec3::new(1.0, 2.5, -3.0), 4000.0, true),
     ] {
         commands.spawn((
             DirectionalLight {
@@ -419,6 +541,14 @@ fn spawn_lights(mut commands: Commands) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_body_texture_has_all_smaller_versions() {
+        let image = body_texture(&Look::default());
+        assert_eq!(image.texture_descriptor.mip_level_count, 12);
+        let pixels: usize = (0..12).map(|level| (look::SIZE >> level).pow(2)).sum();
+        assert_eq!(image.data.unwrap().len(), pixels * 4);
+    }
 
     #[test]
     fn every_texture_loads() {

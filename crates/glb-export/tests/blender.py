@@ -75,6 +75,12 @@ report = {
     "high": [max(p[a] for p in rest) for a in range(3)],
     "rest_error": max(math.dist(a, b) for a, b in zip(rest, unposed)),
     "triangles": len(mesh.loop_triangles),
+    "textures": [
+        list(n.image.size)
+        for m in mesh.materials
+        for n in m.node_tree.nodes
+        if n.type == "TEX_IMAGE"
+    ],
     "materials": [m.name for m in mesh.materials],
     "bones": {
         b.name: gltf(armature.matrix_world @ b.head_local) for b in armature.data.bones

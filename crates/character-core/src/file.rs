@@ -7,6 +7,7 @@
 use crate::{
     Garment, Language, Slot,
     character::{Character, Param, Side},
+    look::Eyes,
 };
 use serde_json::{Map, Value, json};
 use std::fmt;
@@ -74,25 +75,31 @@ pub fn to_json(character: &Character) -> String {
         .into_iter()
         .map(|slot| {
             let garment = character.outfit.get(slot).map(Garment::id);
-            let [r, g, b] = character.outfit.color(slot);
-            let color = format!("#{r:02x}{g:02x}{b:02x}");
+            let color = hex(character.outfit.color(slot));
             (
                 slot.id().to_owned(),
                 json!({ "garment": garment, "color": color }),
             )
         })
         .collect();
+    let look = &character.look;
     let file = json!({
         "format": FORMAT,
         "version": VERSION,
         "values": values,
         "outfit": outfit,
+        "look": {
+            "skin": hex(look.skin),
+            "lips": hex(look.lips),
+            "eyes": look.eyes.id(),
+            "iris": hex(look.iris),
+        },
     });
     format!("{file:#}\n")
 }
 
 /// Missing sliders keep their default value. Files from before there were clothes
-/// give a figure without any.
+/// or colours give a figure without clothes and in the usual colours.
 pub fn from_json(text: &str) -> Result<Character, FileError> {
     let file: Value = serde_json::from_str(text).map_err(|e| FileError::NotJson(e.to_string()))?;
     if file["format"] != FORMAT {
@@ -125,8 +132,17 @@ pub fn from_json(text: &str) -> Result<Character, FileError> {
             character.set(param, number(value)?);
         }
     }
+    let color = |value: &Value, name: &str| match value.as_str() {
+        Some(text) => parse_color(text)
+            .map(Some)
+            .ok_or_else(|| FileError::InvalidValue(name.to_owned())),
+        None => Ok(None),
+    };
     for slot in Slot::ALL {
         let entry = &file["outfit"][slot.id()];
+        if entry.get("garment").is_some_and(Value::is_null) {
+            character.outfit.take_off(slot);
+        }
         if let Some(id) = entry["garment"].as_str() {
             let garment = Garment::ALL
                 .iter()
@@ -134,13 +150,29 @@ pub fn from_json(text: &str) -> Result<Character, FileError> {
                 .ok_or_else(|| FileError::UnknownGarment(id.to_owned()))?;
             character.outfit.wear(*garment);
         }
-        if let Some(text) = entry["color"].as_str() {
-            let color = parse_color(text);
-            let color = color.ok_or_else(|| FileError::InvalidValue(slot.id().to_owned()))?;
+        if let Some(color) = color(&entry["color"], slot.id())? {
             character.outfit.set_color(slot, color);
         }
     }
+    let look = &file["look"];
+    for (name, target) in [
+        ("skin", &mut character.look.skin),
+        ("lips", &mut character.look.lips),
+        ("iris", &mut character.look.iris),
+    ] {
+        if let Some(color) = color(&look[name], name)? {
+            *target = color;
+        }
+    }
+    if let Some(id) = look["eyes"].as_str() {
+        let eyes = Eyes::ALL.iter().find(|eyes| eyes.id() == id);
+        character.look.eyes = *eyes.ok_or_else(|| FileError::InvalidValue("eyes".into()))?;
+    }
     Ok(character)
+}
+
+fn hex([r, g, b]: [u8; 3]) -> String {
+    format!("#{r:02x}{g:02x}{b:02x}")
 }
 
 /// Reads `#rrggbb`.
@@ -168,6 +200,10 @@ mod tests {
         c.outfit.wear(Garment::Braid);
         c.outfit.wear(Garment::CasualShoes);
         c.outfit.set_color(Slot::Shoes, [1, 2, 254]);
+        c.outfit.wear(Garment::BushyBrows);
+        c.outfit.take_off(Slot::Lashes);
+        c.look.skin = [3, 200, 77];
+        c.look.eyes = Eyes::Dragon;
         c
     }
 
@@ -186,6 +222,7 @@ mod tests {
         let c = from_json(text).unwrap();
         assert_eq!(c.get(Param::Weight, Side::Left), 0.5);
         assert_eq!(c.get(Param::Age, Side::Left), -1.0);
+        assert_eq!((c.outfit, c.look), Default::default());
     }
 
     #[test]
@@ -216,6 +253,14 @@ mod tests {
         for bad in ["red", "#12345", "#+12345", "#ääa"] {
             let result = outfit(&format!(r#""Top":{{"color":"{bad}"}}"#));
             assert_eq!(result, Err(FileError::InvalidValue("Top".into())));
+        }
+        let look = |text: &str| {
+            from_json(&format!(
+                r#"{{"format":"charakter-editor","version":1,"values":{{}},"look":{{{text}}}}}"#
+            ))
+        };
+        for (name, bad) in [("skin", r#""skin":"pink""#), ("eyes", r#""eyes":"Laser""#)] {
+            assert_eq!(look(bad), Err(FileError::InvalidValue(name.into())));
         }
         for bad in [r#""Weight":3"#, r#""Weight":"x""#, r#""EarSize":0.5"#] {
             assert!(matches!(file("1", bad), Err(FileError::InvalidValue(_))));

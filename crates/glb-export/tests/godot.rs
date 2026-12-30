@@ -49,6 +49,10 @@ fn check(character: &Character, name: &str) {
     assert_eq!(number("bones"), 56.0);
     assert_eq!(report["unknown"], serde_json::json!([]));
     assert_eq!(number("surfaces"), 3.0);
+    assert_eq!(
+        report["body_textures"],
+        serde_json::json!([2048, 2048, 2048])
+    );
     assert!(number("deviation") < 0.5, "{report}");
 
     // Straightened legs make the T-pose slightly taller than the rest pose.
@@ -80,7 +84,14 @@ fn check(character: &Character, name: &str) {
         let found = &garments[garment.id()];
         assert_eq!(found["skeleton"], true, "{found}");
         assert_eq!(found["texture"].as_f64(), Some(512.0), "{found}");
-        assert_eq!(found["cut_out"], garment.slot() == Slot::Hair, "{found}");
+        // Values of Godot's `BaseMaterial3D.Transparency`.
+        let transparency = match garment.slot() {
+            Slot::Hair => 2.0,
+            // Soft edges, but with depth.
+            Slot::Brows | Slot::Lashes => 4.0,
+            _ => 0.0,
+        };
+        assert_eq!(found["transparency"], transparency, "{found}");
         assert!(found["skin"].as_f64().unwrap() > 50.0, "{found}");
         let [r, g, b] = character.outfit.color(garment.slot());
         assert_eq!(found["color"], format!("{r:02x}{g:02x}{b:02x}"));

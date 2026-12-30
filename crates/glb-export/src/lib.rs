@@ -57,7 +57,12 @@ fn write(
     let dressed = morpher.wardrobe().dress(morpher.base(), &character.outfit);
     let mut buffers = Buffers::default();
     let mut materials = Vec::new();
-    let mut textures = Vec::new();
+    // Skin, eyes and mouth share one texture.
+    let mut textures = vec![json!({
+        "name": "body",
+        "mimeType": "image/jpeg",
+        "bufferView": buffers.image(&character.look.jpeg()),
+    })];
 
     let base = Surface {
         mesh: &dressed.body,
@@ -75,9 +80,9 @@ fn write(
         materials.push(json!({
             "name": name,
             "pbrMetallicRoughness": {
-                "baseColorFactor": [0.5, 0.5, 0.5, 1.0],
+                "baseColorTexture": { "index": 0 },
                 "metallicFactor": 0.0,
-                "roughnessFactor": 0.8,
+                "roughnessFactor": if name.starts_with("eye") { 0.15 } else { 0.6 },
             },
         }));
     }
@@ -119,9 +124,13 @@ fn write(
                     "roughnessFactor": 0.85,
                 },
             });
-            if garment.slot() == Slot::Hair {
-                material["alphaMode"] = json!("MASK");
-                material["alphaCutoff"] = json!(HAIR_CUTOFF);
+            match garment.slot() {
+                Slot::Hair => {
+                    material["alphaMode"] = json!("MASK");
+                    material["alphaCutoff"] = json!(HAIR_CUTOFF);
+                }
+                Slot::Brows | Slot::Lashes => material["alphaMode"] = json!("BLEND"),
+                Slot::Top | Slot::Bottom | Slot::Shoes => {}
             }
             materials.push(material);
         }
@@ -188,6 +197,7 @@ fn write(
         nodes.push(json!({ "name": mesh["name"], "mesh": index, "skin": 0 }));
     }
 
+    let references = (0..textures.len()).map(|i| json!({ "source": i, "sampler": 0 }));
     let mut document = json!({
         "asset": {
             "version": "2.0",
@@ -206,17 +216,16 @@ fn write(
             "skeleton": roots[0],
         }],
         "animations": animations,
+        "textures": references.collect::<Vec<_>>(),
+        "images": textures,
+        // Smooth, with mipmaps, repeating.
+        "samplers": [{ "magFilter": 9729, "minFilter": 9987 }],
         "accessors": buffers.accessors,
         "bufferViews": buffers.views,
         "buffers": [{ "byteLength": buffers.bytes.len() }],
     });
-    // Empty lists are not allowed.
-    if !textures.is_empty() {
-        let references = (0..textures.len()).map(|i| json!({ "source": i, "sampler": 0 }));
-        document["textures"] = references.collect();
-        document["images"] = json!(textures);
-        // Smooth, with mipmaps, repeating.
-        document["samplers"] = json!([{ "magFilter": 9729, "minFilter": 9987 }]);
+    if let Some(credit) = character.look.eyes.credit() {
+        document["asset"]["copyright"] = json!(credit);
     }
     container(document.to_string().into_bytes(), buffers.bytes)
 }
@@ -447,6 +456,19 @@ mod tests {
     }
 
     #[test]
+    fn borrowed_eyes_name_their_author() {
+        let morpher = Morpher::embedded().unwrap();
+        let mut character = Character::default();
+        let copyright = |character: &Character| {
+            let glb = to_glb(&morpher, character, "Test");
+            parse(&glb).0["asset"]["copyright"].clone()
+        };
+        assert_eq!(copyright(&character), Value::Null);
+        character.look.eyes = character_core::Eyes::Violet;
+        assert!(copyright(&character).as_str().unwrap().contains("MTKnife"));
+    }
+
+    #[test]
     fn every_figure_shares_topology_and_uvs() {
         let morpher = Morpher::embedded().unwrap();
         let mut other = Character::default();
@@ -462,7 +484,9 @@ mod tests {
                     &primitive["indices"],
                     &primitive["attributes"]["TEXCOORD_0"],
                 ] {
-                    let view = &document["bufferViews"][id.as_u64().unwrap() as usize];
+                    let accessor = &document["accessors"][id.as_u64().unwrap() as usize];
+                    let view = accessor["bufferView"].as_u64().unwrap() as usize;
+                    let view = &document["bufferViews"][view];
                     let start = view["byteOffset"].as_u64().unwrap() as usize;
                     let length = view["byteLength"].as_u64().unwrap() as usize;
                     constant.push(binary[start..start + length].to_vec());

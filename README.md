@@ -3,13 +3,15 @@
 *[Deutsch](README.de.md)*
 
 A desktop app for Linux (Wayland and X11) for shaping 3D human characters. It
-offers sliders for body and face, direct shaping with the mouse, hair and
+offers sliders for body and face, direct shaping with the mouse, skin and eyes, hair and
 clothes, presets, random figures, motions, undo, saving and loading, and GLB export with a skeleton. The
 user interface is available in English and German.
 
-Status: **milestone 8**.
+Status: **milestone 9**.
 
 ![Face tab with sliders and a close-up of the head](docs/face.png)
+
+![Look tab with skin tones and eyes](docs/look.png)
 
 ![Clothes tab with a dressed figure](docs/clothes.png)
 
@@ -82,13 +84,14 @@ All shortcuts at a glance: [SHORTCUTS.md](SHORTCUTS.md)
 | Middle-drag or Shift + drag | Pan |
 | Mouse wheel | Zoom |
 | `1`–`7` | Full body, face, upper body, legs, side, back, face profile |
-| “Body” / “Face” / “Clothes” / “Motion” | Switch between the tabs; the camera follows |
+| “Body” / “Face” / “Look” / “Clothes” / “Motion” | Switch between the tabs; the camera follows |
 | “Presets” | Use one of nine ready-made figures |
-| “Random” | Randomise the whole figure, only the body, only the face or only the clothes |
+| “Random” | Randomise the whole figure, only the body, only the face, only skin and eyes or only the clothes |
 | Drag a slider | Change the shape; numbers can also be typed in |
 | Double-click a slider name | Reset the slider |
 | `Space` in the “Motion” tab | Pause and resume |
-| “Show clothes” off | Hide hair and clothes in the editor while shaping the body |
+| “Colours” off | Grey clay look without eyebrows and eyelashes, only in the editor |
+| “Clothes” off | Hide hair and clothes in the editor while shaping the body |
 | “Symmetric” off | Shape arms, legs, eyes, cheeks and ears per side |
 | `Ctrl+Z`, `Ctrl+Shift+Z` or `Ctrl+Y` | Undo, redo |
 | `Ctrl+N`, `Ctrl+O`, `Ctrl+S`, `Ctrl+Shift+S` | New, open, save, save as |
@@ -103,6 +106,21 @@ Presets and random figures can be undone.
 The app starts in English and remembers the chosen language in
 `~/.config/konutra3d/language` (or below `$XDG_CONFIG_HOME`).
 
+## Skin and eyes
+
+The “Look” tab offers 8 skin tones and any other colour for skin and lips, 51 kinds
+of eyes (natural, animal, fantasy, anime and toon; one of them in any colour), 12
+kinds of eyebrows and 3 of eyelashes. A new skin tone also sets a matching colour
+for the lips. Presets keep the look.
+
+Exports contain skin, eyes and mouth as one texture of 2048 × 2048 pixels.
+Eyebrows and eyelashes are separate objects.
+
+**20 of the eyes are licensed under CC BY.** Whoever publishes a figure with them has
+to name their author. The editor shows whom to name, and exports hold the same line
+in the field `copyright`. The full list is in `assets/licenses/MakeHuman-look.md`.
+All other eyes are CC0.
+
 ## Hair and clothes
 
 The “Clothes” tab offers 10 hairstyles, 8 tops, 6 bottoms and 3 pairs of shoes. All
@@ -116,7 +134,7 @@ show through at the hem.
 
 Both exports contain what the figure wears as separate objects on the same
 skeleton, each with its own material and a grey texture that is multiplied by the
-chosen colour. “Show clothes” does not affect the export.
+chosen colour. “Clothes” and “Colours” do not affect the export.
 
 ## Motions
 
@@ -136,7 +154,7 @@ slide. In Godot all of them loop except `Jump`.
 
 | Crate | Purpose |
 |---|---|
-| `character-core` | Slider values, presets, random figures, morphing, clothes, skeleton, motions, zones, undo, file format and languages, without Bevy |
+| `character-core` | Slider values, presets, random figures, morphing, skin and eyes, clothes, skeleton, motions, zones, undo, file format and languages, without Bevy |
 | `glb-export` | Writes a figure as GLB |
 | `editor-app` | Rendering, camera and user interface |
 | `asset-baker` | Converts MakeHuman data into `assets/*.bin` |
@@ -148,7 +166,7 @@ Interface texts are written in both languages side by side, as in
 
 Figures are stored as versioned JSON. Every slider has a fixed name and a value
 from −1 to 1; paired sliders have `left` and `right` from the figure's point of
-view. Clothes are stored in `outfit` with a
+view. Colours and eyes are stored in `look`, clothes, eyebrows and eyelashes in `outfit` with a
 name and colour for each slot. Numbers are stored without loss, so a loaded figure is exactly the saved one.
 The editor rejects files with an unknown version. Files do not depend on the
 language of the interface.
@@ -234,6 +252,10 @@ MakeHuman 1.1.1. Its files from 2016 still name the AGPL; MakeHuman has since
 released them under CC0 1.0. Details are in
 `assets/licenses/MakeHuman-clothes.md`.
 
+Skin and eyes (`assets/look/`) come from the asset packs `skins01` and
+`system_eye_materials01` to `03` of the MakeHuman community. Authors and licences
+are in `assets/licenses/MakeHuman-look.md`.
+
 To regenerate the files:
 
 ```sh
@@ -245,4 +267,7 @@ dpkg-deb -x makehuman-data_1.1.1-1_all.deb clothes
 python3 crates/asset-baker/garments.py clothes/usr/share/makehuman/data \
     makehuman/makehuman/data/3dobjs/base.obj . assets/garments
 cargo run --release -p asset-baker -- makehuman garments.json assets
+# Unpack the four asset packs into one folder each first.
+python3 crates/asset-baker/look.py makehuman/makehuman/data/3dobjs/base.obj \
+    assets/look skins01 eyes01 eyes02 eyes03
 ```

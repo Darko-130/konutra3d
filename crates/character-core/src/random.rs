@@ -1,6 +1,9 @@
 //! Random but believable figures.
 
-use crate::{Character, Garment, Outfit, Param, Region, Slot};
+use crate::{
+    Character, Eyes, Garment, Look, Outfit, Param, Region, Slot,
+    look::{EyeKind, SKIN_TONES},
+};
 
 impl Character {
     /// Rerolls all sliders of the regions, the same for both sides of the body.
@@ -15,11 +18,47 @@ impl Character {
             }
         }
     }
+
+    /// Rerolls the colours of skin, lips and eyes and the eyebrows, which match the
+    /// hair.
+    pub fn randomize_look(&mut self, seed: u64) {
+        const IRIS: &[[u8; 3]] = &[
+            [84, 54, 34],
+            [112, 74, 44],
+            [140, 104, 52],
+            [88, 116, 74],
+            [84, 124, 160],
+            [120, 134, 142],
+        ];
+        let mut random = Random(seed);
+        // Any shade between two neighbouring tones.
+        let tone = random.unit() * (SKIN_TONES.len() - 1) as f32;
+        let [lighter, darker] = [0, 1].map(|next| SKIN_TONES[tone as usize + next]);
+        let skin = std::array::from_fn(|i| {
+            let (from, to) = (f32::from(lighter[i]), f32::from(darker[i]));
+            (from + (to - from) * tone.fract()) as u8
+        });
+        let natural = Eyes::ALL.iter().copied();
+        let natural: Vec<_> = natural.filter(|e| e.kind() == EyeKind::Natural).collect();
+        self.look = Look {
+            eyes: *random.choose(&natural),
+            iris: *random.choose(IRIS),
+            ..Look::with_skin(skin)
+        };
+        for slot in Slot::FACE {
+            let fitting: Vec<_> = Garment::of(slot).collect();
+            self.outfit.wear(*random.choose(&fitting));
+        }
+        let hair = self.outfit.color(Slot::Hair);
+        let brows = hair.map(|x| (f32::from(x) * 0.75) as u8);
+        self.outfit.set_color(Slot::Brows, brows);
+    }
 }
 
 impl Outfit {
-    /// Something to wear for every part of the body, in colours that suit it.
-    pub fn random(seed: u64) -> Self {
+    /// Puts on something for every part of the body, in colours that suit it.
+    /// Eyebrows and eyelashes stay.
+    pub fn randomize(&mut self, seed: u64) {
         const HAIR: &[[u8; 3]] = &[
             [38, 30, 28],
             [92, 62, 42],
@@ -41,21 +80,15 @@ impl Outfit {
         const SHOES: &[[u8; 3]] = &[[52, 48, 46], [104, 72, 50], [226, 224, 220]];
 
         let mut random = Random(seed);
-        let mut outfit = Self::default();
-        for (slot, colors) in Slot::ALL.into_iter().zip([HAIR, TOPS, BOTTOMS, SHOES]) {
-            let fitting: Vec<Garment> = Garment::ALL
-                .iter()
-                .copied()
-                .filter(|garment| garment.slot() == slot)
-                .collect();
-            outfit.wear(*random.choose(&fitting));
-            outfit.set_color(slot, *random.choose(colors));
+        for (slot, colors) in Slot::CLOTHES.into_iter().zip([HAIR, TOPS, BOTTOMS, SHOES]) {
+            let fitting: Vec<_> = Garment::of(slot).collect();
+            self.wear(*random.choose(&fitting));
+            self.set_color(slot, *random.choose(colors));
         }
-        if outfit.get(Slot::Top) == Some(Garment::SuitJacket) {
-            outfit.wear(Garment::SuitTrousers);
-            outfit.set_color(Slot::Bottom, outfit.color(Slot::Top));
+        if self.get(Slot::Top) == Some(Garment::SuitJacket) {
+            self.wear(Garment::SuitTrousers);
+            self.set_color(Slot::Bottom, self.color(Slot::Top));
         }
-        outfit
     }
 }
 
@@ -152,9 +185,15 @@ mod tests {
 
     #[test]
     fn random_outfits_are_complete_and_varied() {
-        let outfits: Vec<Outfit> = (0..200).map(Outfit::random).collect();
+        let random = |seed| {
+            let mut character = Character::default();
+            character.outfit.randomize(seed);
+            character.randomize_look(seed);
+            character.outfit
+        };
+        let outfits: Vec<Outfit> = (0..200).map(random).collect();
         assert!(outfits.iter().all(|o| o.worn().count() == Slot::ALL.len()));
-        assert_eq!(outfits[7], Outfit::random(7));
+        assert_eq!(outfits[7], random(7));
         for garment in Garment::ALL {
             let worn = outfits.iter().any(|o| o.worn().any(|g| g == *garment));
             assert!(worn, "{garment:?}");

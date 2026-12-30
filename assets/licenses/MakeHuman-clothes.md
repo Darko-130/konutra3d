@@ -1,4 +1,4 @@
-# Origin of hair, clothes and shoes
+# Origin of hair, clothes, shoes, eyebrows and eyelashes
 
 `assets/wardrobe.bin` and `assets/garments/*.png` are made from the hair and
 clothes that MakeHuman 1.1.1 comes with. They were taken from the Debian/Ubuntu

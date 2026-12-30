@@ -21,10 +21,14 @@ func _init() -> void:
 		garments[garment.name] = {
 			"skin": garment.skin.get_bind_count() if garment.skin else 0,
 			"texture": texture.get_width() if texture else 0,
-			"cut_out": material.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR,
+			"transparency": material.transparency,
 			"color": material.albedo_color.to_html(false),
 			"skeleton": garment.get_node(garment.skeleton) == skeleton,
 		}
+	var body_textures := []
+	for surface in mesh.mesh.get_surface_count():
+		var body_material: BaseMaterial3D = mesh.mesh.surface_get_material(surface)
+		body_textures.append(body_material.albedo_texture.get_width())
 	var profile := SkeletonProfileHumanoid.new()
 	var unknown := []
 	var deviation := 0.0
@@ -62,6 +66,7 @@ func _init() -> void:
 		"unique": skeleton.unique_name_in_owner,
 		"bones": skeleton.get_bone_count(),
 		"unknown": unknown,
+		"body_textures": body_textures,
 		"surfaces": mesh.mesh.get_surface_count(),
 		"deviation": rad_to_deg(deviation),
 		"height": rest.high.y - rest.low.y,

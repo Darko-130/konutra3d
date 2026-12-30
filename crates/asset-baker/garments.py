@@ -15,7 +15,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 # Name, folder, pieces of the suit (sorted by size), where the shading comes
-# from, and texture size. "shade" uses the folds only and leaves out prints.
+# from, and texture size. "shade" uses the folds only and leaves out prints,
+# "strands" is hair that needs no light or dark spots.
 GARMENTS = [
     ("ShortHair", "hair/short02", None, "hair", 512),
     ("Tousled", "hair/short01", None, "hair", 512),
@@ -44,6 +45,21 @@ GARMENTS = [
     ("Sneakers", "clothes/shoes02", None, "photo", 512),
     ("LeatherShoes", "clothes/shoes01", None, "photo", 512),
     ("CasualShoes", "clothes/shoes03", None, "photo", 512),
+    ("NaturalBrows", "eyebrows/eyebrow001", None, "strands", 512),
+    ("StrongBrows", "eyebrows/eyebrow002", None, "strands", 512),
+    ("AngledBrows", "eyebrows/eyebrow003", None, "strands", 512),
+    ("StraightBrows", "eyebrows/eyebrow004", None, "strands", 512),
+    ("FlatBrows", "eyebrows/eyebrow005", None, "strands", 512),
+    ("ThinArchedBrows", "eyebrows/eyebrow006", None, "strands", 512),
+    ("ThinStraightBrows", "eyebrows/eyebrow007", None, "strands", 512),
+    ("SoftBrows", "eyebrows/eyebrow008", None, "strands", 512),
+    ("BushyBrows", "eyebrows/eyebrow009", None, "strands", 512),
+    ("CurvedBrows", "eyebrows/eyebrow010", None, "strands", 512),
+    ("LightBrows", "eyebrows/eyebrow011", None, "strands", 512),
+    ("ThickBrows", "eyebrows/eyebrow012", None, "strands", 512),
+    ("LightLashes", "eyelashes/eyelashes01", None, "strands", 512),
+    ("FullLashes", "eyelashes/eyelashes02", None, "strands", 512),
+    ("DramaticLashes", "eyelashes/eyelashes04", None, "strands", 512),
 ]
 
 
@@ -126,6 +142,10 @@ def folds(folder, size):
     return shade
 
 
+def picture_of(folder):
+    return next(folder.glob("*diffuse.png"), folder / f"{folder.name}.png")
+
+
 def texture(name, folder, kind, box, size, used):
     source = 2048
     crop = tuple(round(x * source) for x in box)
@@ -133,18 +153,19 @@ def texture(name, folder, kind, box, size, used):
         image = Image.fromarray(folds(folder, source))
         alpha = None
     else:
-        picture = Image.open(next(folder.glob("*diffuse.png")))
+        picture = Image.open(picture_of(folder))
         picture = picture.convert("RGBA").resize((source, source), Image.LANCZOS)
         image = Image.fromarray(grey(picture.convert("RGB")))
         alpha = picture.getchannel("A")
     values = np.asarray(image.crop(crop).resize((size, size), Image.LANCZOS))
-    if kind == "hair":
+    if kind in ("hair", "strands"):
         strength = np.asarray(alpha.crop(crop).resize((size, size), Image.LANCZOS))
         mask = strength > 128
     else:
         mask = used
     # Bright spots become white, so that the chosen colour shows as it is.
-    low, high = np.percentile(values[mask], [2, 90])
+    # Eyelashes are entirely black.
+    high = max(np.percentile(values[mask], 90), 0.01)
     middle = float(np.median(values[mask])) / high
     values = np.clip(values / high, 0.0, 1.0)
     if kind == "photo" and middle < 0.75:
@@ -164,13 +185,13 @@ def texture(name, folder, kind, box, size, used):
     # Only the surroundings of the garment are needed, against seams.
     near = np.asarray(Image.fromarray(used).convert("L").filter(ImageFilter.MaxFilter(9))) > 0
     values = np.where(near, values, np.median(values[mask]))
-    if kind == "hair":
-        values = values**0.7
+    if kind in ("hair", "strands"):
+        values = values**0.7 if kind == "hair" else 0.8 + 0.2 * values
         strength = np.where(near, strength, 0).astype(np.uint8)
         # Transparent areas take on the colour of the strands next to them.
         values = np.where(mask, values, np.median(values[mask]))
     result = Image.fromarray((values * 255).round().astype(np.uint8))
-    if kind == "hair":
+    if kind in ("hair", "strands"):
         result = Image.merge("LA", (result, Image.fromarray(strength)))
     return result
 
@@ -222,7 +243,7 @@ def main():
         low, high = np.maximum(low - 0.004, 0), np.minimum(high + 0.004, 1)
 
         # The suit jacket and the bright shirt below it are one piece.
-        photo = grey(Image.open(next(folder.glob("*diffuse.png"))).convert("RGB"))
+        photo = grey(Image.open(picture_of(folder)).convert("RGB"))
         ids, new_faces, mask = {}, [], Image.new("L", (size, size))
         draw = ImageDraw.Draw(mask)
         for i in kept:
