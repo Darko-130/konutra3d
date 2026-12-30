@@ -78,6 +78,10 @@ impl Message {
     pub fn text(&self, language: Language) -> String {
         let with =
             |english, german, detail: &str| format!("{}: {detail}", language.pick(english, german));
+        let credit = language.pick(
+            "\nPlease credit Konutra3D when you publish the figure.",
+            "\nBitte nenne Konutra3D in den Credits, wenn du die Figur veröffentlichst.",
+        );
         match self {
             Self::NewFigure => language.pick("New figure", "Neue Figur").into(),
             Self::Loaded(file) => with("Loaded", "Geladen", file),
@@ -91,7 +95,7 @@ impl Message {
             ),
             Self::Saved(file) => with("Saved", "Gespeichert", file),
             Self::SaveFailed(error) => with("Saving failed", "Speichern fehlgeschlagen", error),
-            Self::Exported(file) => with("Exported", "Exportiert", file),
+            Self::Exported(file) => with("Exported", "Exportiert", file) + credit,
             Self::ExportedForGodot { file, new_settings } => {
                 let mut text = with("Exported for Godot", "Für Godot exportiert", file);
                 if !new_settings {
@@ -100,7 +104,7 @@ impl Message {
                         ". Vorhandene Importeinstellungen bleiben.",
                     );
                 }
-                text
+                text + credit
             }
             Self::ExportFailed(error) => with("Export failed", "Export fehlgeschlagen", error),
         }

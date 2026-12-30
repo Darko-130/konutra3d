@@ -181,7 +181,15 @@ program or something built from its code must offer the source code under the sa
 licence. There is no warranty.
 
 The licence covers the program, not what you make with it: characters you create
-and export are yours to use as you like, including in commercial projects.
+and export may be used freely, including in commercial projects.
+
+**Please credit Konutra3D** when you publish something with a character made with
+it, for example in the credits of your game or in the description of your video:
+
+> Character created with Konutra3D (https://github.com/Darko-130/konutra3d)
+
+This is a request, not a condition of the licence. Exported files carry the same
+line in their metadata (`asset.extras.credit`).
 
 ## Assets
 

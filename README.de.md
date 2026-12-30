@@ -183,6 +183,15 @@ Lizenz anbieten. Es gibt keine Garantie.
 Die Lizenz gilt für das Programm, nicht für deine Ergebnisse: Erstellte und
 exportierte Charaktere darfst du frei verwenden, auch in kommerziellen Projekten.
 
+**Bitte nenne Konutra3D**, wenn du etwas mit einem damit erstellten Charakter
+veröffentlichst, etwa in den Credits deines Spiels oder der Beschreibung deines
+Videos:
+
+> Charakter erstellt mit Konutra3D (https://github.com/Darko-130/konutra3d)
+
+Das ist eine Bitte, keine Bedingung der Lizenz. Exportierte Dateien enthalten die
+Zeile auf Englisch in ihren Metadaten (`asset.extras.credit`).
+
 ## Assets
 
 `assets/base_mesh.bin` (Basismesh `hm08`), `assets/targets.bin` (470
