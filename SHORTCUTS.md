@@ -7,8 +7,9 @@
 | Keys | What it does |
 |---|---|
 | `Ctrl` + `N` | Start a new figure. Asks first if there are unsaved changes |
-| `Ctrl` + `O` | Open a saved figure. Asks first if there are unsaved changes |
-| `Ctrl` + `S` | Save the figure. Asks for a file name the first time |
+| `Ctrl` + `L` | Show or hide the library with all your figures |
+| `Ctrl` + `O` | Open a figure from any folder. Asks first if there are unsaved changes |
+| `Ctrl` + `S` | Save the figure. Asks for a name the first time |
 | `Ctrl` + `Shift` + `S` | Save the figure under a new name |
 | `Ctrl` + `E` | Export as a GLB file, for example for Blender |
 | `Ctrl` + `G` | Export as a GLB file for Godot |
@@ -56,6 +57,7 @@ In the “Expression” and “Motion” tabs, left-dragging on the body rotates
 
 ## Good to know
 
+- While the library is open, only `Ctrl` + `L` and `Esc` work; both close it.
 - While you type in a number field, the keyboard shortcuts are paused.
 - `Ctrl` shortcuts follow the letter on the key, so `Ctrl` + `Z` also works on
   German keyboards, where `Z` and `Y` are swapped.

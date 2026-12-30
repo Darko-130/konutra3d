@@ -1,5 +1,6 @@
 //! Remembers the chosen language between sessions.
 
+use crate::folders;
 use bevy::prelude::*;
 use character_core::Language;
 use std::{io, path::PathBuf};
@@ -22,14 +23,8 @@ impl Plugin for LanguagePlugin {
     }
 }
 
-/// Follows the XDG Base Directory Specification.
 fn settings_file() -> Option<PathBuf> {
-    let absolute = |name| {
-        let path = PathBuf::from(std::env::var_os(name)?);
-        path.is_absolute().then_some(path)
-    };
-    let config = absolute("XDG_CONFIG_HOME").or_else(|| Some(absolute("HOME")?.join(".config")))?;
-    Some(config.join("konutra3d/language"))
+    Some(folders::config()?.join("language"))
 }
 
 fn load() -> Option<Language> {

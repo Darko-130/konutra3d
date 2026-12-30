@@ -6,10 +6,14 @@
 mod agents;
 mod camera;
 mod document;
+mod folders;
 mod language;
+mod library;
+mod library_ui;
 mod motion;
 mod scene;
 mod sculpt;
+mod studio;
 mod ui;
 
 use bevy::{prelude::*, render::RenderPlugin};
@@ -53,6 +57,7 @@ fn main() -> AppExit {
             camera::CameraPlugin,
             document::DocumentPlugin,
             language::LanguagePlugin,
+            studio::StudioPlugin,
             ui::UiPlugin,
             agents::AgentPlugin {
                 on: mode.as_deref() == Some(agents::ALLOW),

@@ -2,6 +2,7 @@
 
 use crate::{
     language::UiLanguage,
+    library::{Library, stem},
     scene::{Figure, Shaper},
 };
 use bevy::{
@@ -17,7 +18,7 @@ use character_core::{
 };
 use std::path::{Path, PathBuf};
 
-#[derive(Message, Clone, Copy, Debug, PartialEq)]
+#[derive(Message, Clone, Debug, PartialEq)]
 pub enum Action {
     Undo,
     Redo,
@@ -27,6 +28,21 @@ pub enum Action {
     SaveAs,
     Export,
     ExportGodot,
+    /// Shows or hides the library.
+    Library,
+    /// Adds figures from elsewhere to the library.
+    Add,
+    OpenFile(PathBuf),
+    Rename(PathBuf, String),
+    Duplicate(PathBuf),
+    /// Only takes the figure off the library.
+    Forget(PathBuf),
+    Trash(PathBuf),
+    /// Asks for a new name.
+    AskName(PathBuf),
+    /// Answers to the question for a name when saving.
+    SaveNamed(String),
+    SaveElsewhere,
     /// Answers to the question.
     SaveFirst,
     Discard,
@@ -34,14 +50,23 @@ pub enum Action {
 }
 
 /// What discards the figure and therefore needs a question.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Leave {
     New,
     Open,
+    OpenFile(PathBuf),
     Quit,
 }
 
+/// What the asked name is for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Naming {
+    Save,
+    Rename(PathBuf),
+}
+
 enum Picked {
+    Add(Vec<PathBuf>),
     Open(PathBuf),
     Save(PathBuf),
     Export(PathBuf),
@@ -50,16 +75,26 @@ enum Picked {
 
 #[derive(Clone, Copy)]
 enum Purpose {
+    Add,
     Open,
     Save,
     Export,
     ExportGodot,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum LoadError {
     Io(String),
     File(FileError),
+}
+
+impl LoadError {
+    pub fn text(&self, language: Language) -> String {
+        match self {
+            Self::Io(error) => error.clone(),
+            Self::File(error) => error.text(language),
+        }
+    }
 }
 
 /// Feedback on the last action. Kept as data so that it follows the language.
@@ -75,6 +110,11 @@ pub enum Message {
         new_settings: bool,
     },
     ExportFailed(String),
+    Renamed(String),
+    Duplicated(String),
+    Trashed(String),
+    /// Something in the library did not work.
+    LibraryFailed(String),
     /// An AI agent used the tool of this name.
     Agent(String),
 }
@@ -83,7 +123,10 @@ impl Message {
     fn is_error(&self) -> bool {
         matches!(
             self,
-            Self::LoadFailed(_) | Self::SaveFailed(_) | Self::ExportFailed(_)
+            Self::LoadFailed(_)
+                | Self::SaveFailed(_)
+                | Self::ExportFailed(_)
+                | Self::LibraryFailed(_)
         )
     }
 
@@ -97,10 +140,7 @@ impl Message {
         match self {
             Self::NewFigure => language.pick("New figure", "Neue Figur").into(),
             Self::Loaded(file) => with("Loaded", "Geladen", file),
-            Self::LoadFailed(LoadError::Io(error)) => {
-                with("Loading failed", "Laden fehlgeschlagen", error)
-            }
-            Self::LoadFailed(LoadError::File(error)) => with(
+            Self::LoadFailed(error) => with(
                 "Loading failed",
                 "Laden fehlgeschlagen",
                 &error.text(language),
@@ -119,6 +159,10 @@ impl Message {
                 text + credit
             }
             Self::ExportFailed(error) => with("Export failed", "Export fehlgeschlagen", error),
+            Self::Renamed(name) => with("Renamed", "Umbenannt", name),
+            Self::Duplicated(name) => with("Duplicated", "Dupliziert", name),
+            Self::Trashed(name) => with("Moved to the trash", "In den Papierkorb gelegt", name),
+            Self::LibraryFailed(error) => with("Not possible", "Nicht möglich", error),
             Self::Agent(tool) => with("AI agent", "KI-Agent", tool),
         }
     }
@@ -131,6 +175,8 @@ pub struct Document {
     pub message: Option<Message>,
     /// Open question before changes are lost.
     pub question: Option<Leave>,
+    /// Open question for a name.
+    pub naming: Option<Naming>,
     /// How to continue after saving succeeded.
     after_save: Option<Leave>,
     path: Option<PathBuf>,
@@ -143,6 +189,7 @@ pub struct DocumentPlugin;
 impl Plugin for DocumentPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Document>()
+            .init_resource::<Library>()
             .add_message::<Action>()
             .add_systems(
                 Update,
@@ -152,6 +199,7 @@ impl Plugin for DocumentPlugin {
                     close_requested,
                     run_actions,
                     finish_dialog,
+                    remember,
                     show_title,
                 )
                     .chain(),
@@ -166,16 +214,24 @@ fn shortcuts(
     codes: Res<ButtonInput<KeyCode>>,
     egui: Res<EguiWantsInput>,
     document: Res<Document>,
+    library: Res<Library>,
     mut actions: MessageWriter<Action>,
 ) {
     let ctrl = codes.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
-    if !ctrl || egui.wants_keyboard_input() || document.question.is_some() {
+    let asking = document.question.is_some() || document.naming.is_some();
+    if !ctrl || egui.wants_keyboard_input() || asking {
         return;
     }
     let shift = codes.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     for key in keys.get_just_pressed() {
         let Key::Character(text) = key else { continue };
-        actions.write(match (text.to_lowercase().as_str(), shift) {
+        let text = text.to_lowercase();
+        // It covers the figure, so nothing should happen to it.
+        if library.open && text != "l" {
+            continue;
+        }
+        actions.write(match (text.as_str(), shift) {
+            ("l", _) => Action::Library,
             ("z", false) => Action::Undo,
             ("z", true) | ("y", _) => Action::Redo,
             ("n", _) => Action::New,
@@ -218,10 +274,11 @@ fn run_actions(
     mut actions: MessageReader<Action>,
     buttons: Res<ButtonInput<MouseButton>>,
     mut document: ResMut<Document>,
+    mut library: ResMut<Library>,
     mut figure: ResMut<Figure>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    for &action in actions.read() {
+    for action in actions.read().cloned() {
         // In the middle of a drag a step would be lost.
         if buttons.get_pressed().len() > 0 && matches!(action, Action::Undo | Action::Redo) {
             continue;
@@ -240,20 +297,79 @@ fn run_actions(
             }
             Action::New => document.leave(Leave::New, &mut figure, &mut exit),
             Action::Open => document.leave(Leave::Open, &mut figure, &mut exit),
-            Action::Save => document.save_or_ask(&figure.0),
-            Action::SaveAs => document.ask(Purpose::Save),
+            Action::Save => document.save_or_ask(&figure.0, &library),
+            Action::SaveAs => document.ask_name(&library),
+            Action::SaveNamed(name) => {
+                if let Some(path) = library.path_of(&name) {
+                    // Saving reports what is wrong with the folder.
+                    let _ = library.prepare();
+                    document.save(&path, &figure.0);
+                }
+                document.naming = None;
+            }
+            Action::SaveElsewhere => {
+                document.naming = None;
+                document.ask(Purpose::Save);
+            }
             Action::Export => document.ask(Purpose::Export),
             Action::ExportGodot => document.ask(Purpose::ExportGodot),
             Action::SaveFirst => {
                 document.after_save = document.question.take();
-                document.save_or_ask(&figure.0);
+                document.save_or_ask(&figure.0, &library);
             }
             Action::Discard => {
                 if let Some(leave) = document.question.take() {
                     document.proceed(leave, &mut figure, &mut exit);
                 }
             }
-            Action::Cancel => document.question = None,
+            Action::Cancel => {
+                document.question = None;
+                document.naming = None;
+            }
+            Action::Library => {
+                library.open = !library.open;
+                if library.open {
+                    library.refresh();
+                }
+            }
+            Action::Add => document.ask(Purpose::Add),
+            Action::OpenFile(path) => {
+                library.open = false;
+                document.leave(Leave::OpenFile(path), &mut figure, &mut exit);
+            }
+            Action::AskName(path) => document.naming = Some(Naming::Rename(path)),
+            Action::Rename(path, name) => {
+                let new = library.rename(&path, &name);
+                if let Ok(new) = &new
+                    && document.path.as_ref() == Some(&path)
+                {
+                    document.path = Some(new.clone());
+                }
+                document.naming = None;
+                document.tell(&mut library, new.map(|path| Message::Renamed(stem(&path))));
+            }
+            Action::Duplicate(path) => {
+                let new = library.duplicate(&path);
+                document.tell(
+                    &mut library,
+                    new.map(|path| Message::Duplicated(stem(&path))),
+                );
+            }
+            Action::Forget(path) => {
+                if let Err(error) = library.forget(&path) {
+                    document.message = Some(Message::LibraryFailed(error));
+                }
+                library.refresh();
+            }
+            Action::Trash(path) => {
+                let done = library.trash(&path);
+                if done.is_ok() && document.path.as_ref() == Some(&path) {
+                    // The figure on the screen is not stored any more.
+                    document.path = None;
+                    document.saved = Character::default();
+                }
+                document.tell(&mut library, done.map(|()| Message::Trashed(stem(&path))));
+            }
         }
         document.continue_after_save(&mut figure, &mut exit);
     }
@@ -261,6 +377,7 @@ fn run_actions(
 
 fn finish_dialog(
     mut document: ResMut<Document>,
+    mut library: ResMut<Library>,
     mut figure: ResMut<Figure>,
     shaper: Res<Shaper>,
     mut exit: MessageWriter<AppExit>,
@@ -275,6 +392,12 @@ fn finish_dialog(
     };
     document.dialog = None;
     match picked {
+        Some(Picked::Add(paths)) => {
+            if let Err(error) = library.add(&paths) {
+                document.message = Some(Message::LibraryFailed(error));
+            }
+            library.refresh();
+        }
         Some(Picked::Open(path)) => {
             if let Some(character) = document.open(path) {
                 figure.0 = character;
@@ -292,7 +415,26 @@ fn finish_dialog(
     document.continue_after_save(&mut figure, &mut exit);
 }
 
+/// Opened and saved figures belong to the library, wherever they are.
+fn remember(document: Res<Document>, library: Res<Library>, mut known: Local<Option<PathBuf>>) {
+    if document.path == *known {
+        return;
+    }
+    known.clone_from(&document.path);
+    if let Some(path) = &document.path
+        && let Err(error) = library.add(std::slice::from_ref(path))
+    {
+        warn!("could not add the figure to the library: {error}");
+    }
+}
+
 impl Document {
+    /// Reports what happened in the library and shows its new state.
+    fn tell(&mut self, library: &mut Library, result: Result<Message, String>) {
+        self.message = Some(result.unwrap_or_else(Message::LibraryFailed));
+        library.refresh();
+    }
+
     pub fn is_unsaved(&self, character: &Character) -> bool {
         *character != self.saved
     }
@@ -325,6 +467,11 @@ impl Document {
                 self.message = Some(Message::NewFigure);
             }
             Leave::Open => self.ask(Purpose::Open),
+            Leave::OpenFile(path) => {
+                if let Some(character) = self.open(path) {
+                    figure.0 = character;
+                }
+            }
             Leave::Quit => {
                 exit.write(AppExit::Success);
             }
@@ -338,7 +485,7 @@ impl Document {
         figure: &mut ResMut<Figure>,
         exit: &mut MessageWriter<AppExit>,
     ) {
-        if self.dialog.is_some() {
+        if self.dialog.is_some() || self.naming.is_some() {
             return;
         }
         if let Some(leave) = self.after_save.take()
@@ -348,10 +495,19 @@ impl Document {
         }
     }
 
-    fn save_or_ask(&mut self, character: &Character) {
+    fn save_or_ask(&mut self, character: &Character, library: &Library) {
         match self.path.clone() {
             Some(path) => self.save(&path, character),
-            None => self.ask(Purpose::Save),
+            None => self.ask_name(library),
+        }
+    }
+
+    /// Without a folder for the library, only a file dialog helps.
+    fn ask_name(&mut self, library: &Library) {
+        if library.folder().is_some() {
+            self.naming = Some(Naming::Save);
+        } else {
+            self.ask(Purpose::Save);
         }
     }
 
@@ -366,13 +522,18 @@ impl Document {
             .and_then(Path::file_stem)
             .map_or_else(|| "character".into(), |stem| stem.to_string_lossy());
         let (filter, extension) = match purpose {
-            Purpose::Open | Purpose::Save => ("Konutra3D", "json"),
+            Purpose::Add | Purpose::Open | Purpose::Save => ("Konutra3D", "json"),
             Purpose::Export | Purpose::ExportGodot => ("glTF (GLB)", "glb"),
         };
         let dialog = rfd::AsyncFileDialog::new().add_filter(filter, &[extension]);
         let file_name = format!("{name}.{extension}");
         self.dialog = Some(AsyncComputeTaskPool::get().spawn(async move {
             let file = match purpose {
+                Purpose::Add => {
+                    let files = dialog.pick_files().await?;
+                    let paths = files.iter().map(|file| file.path().to_owned());
+                    return Some(Picked::Add(paths.collect()));
+                }
                 Purpose::Open => dialog.pick_file().await?,
                 Purpose::Save | Purpose::Export | Purpose::ExportGodot => {
                     dialog.set_file_name(file_name).save_file().await?
@@ -380,6 +541,7 @@ impl Document {
             };
             let path = file.path().to_owned();
             Some(match purpose {
+                Purpose::Add => Picked::Add(vec![path]),
                 Purpose::Open => Picked::Open(path),
                 Purpose::Save => Picked::Save(path),
                 Purpose::Export => Picked::Export(path),
@@ -449,7 +611,7 @@ impl Document {
     }
 }
 
-fn load(path: &Path) -> Result<Character, LoadError> {
+pub fn load(path: &Path) -> Result<Character, LoadError> {
     let text = std::fs::read_to_string(path).map_err(|e| LoadError::Io(e.to_string()))?;
     file::from_json(&text).map_err(LoadError::File)
 }
@@ -475,7 +637,7 @@ fn store_for_godot(path: &Path, character: &Character, morpher: &Morpher) -> Res
 
 /// Writes next to the file first and then swaps. This keeps the old file intact
 /// if writing fails.
-fn store(path: &Path, content: &[u8]) -> Result<(), String> {
+pub fn store(path: &Path, content: &[u8]) -> Result<(), String> {
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".tmp");
     let temporary = PathBuf::from(temporary);

@@ -3,9 +3,9 @@
 *[English](README.md)*
 
 Desktop-App für Linux (Wayland und X11), mit der sich menschliche 3D-Charaktere
-formen lassen. Stand: **Meilenstein 13** –
+formen lassen. Stand: **Meilenstein 14** –
 Regler für Körper und Gesicht, direktes Formen mit der Maus, Haut, Make-up und Augen, Haare und Kleidung, Gesichtsausdrücke, Vorlagen,
-Zufallsfiguren, Bewegungen, Undo, Speichern, Laden und GLB-Export mit Skelett.
+Zufallsfiguren, Bewegungen, Undo, eine Bibliothek mit Bildern aller Figuren und GLB-Export mit Skelett.
 Die Oberfläche gibt es auf Englisch und Deutsch.
 
 ![Acht ganz verschiedene Figuren nebeneinander](docs/figures.jpg)
@@ -17,7 +17,7 @@ Die Oberfläche gibt es auf Englisch und Deutsch.
 | ![Reiter „Körper“ mit Reglern](docs/body.png) | ![Reiter „Gesicht“ mit Nahansicht des Kopfes](docs/face.png) |
 | ![Reiter „Look“ mit Hauttönen und Augen](docs/look.png) | ![Reiter „Kleidung“ mit angezogener Figur](docs/clothes.png) |
 | ![Reiter „Mimik“ mit lachender Figur](docs/expression.png) | ![Reiter „Bewegung“ mit rennender Figur](docs/motion.png) |
-| ![Menü, das KI-Agenten erlaubt](docs/agents.png) | |
+| ![Menü, das KI-Agenten erlaubt](docs/agents.png) | ![Bibliothek mit einem Bild von jeder Figur](docs/library.png) |
 
 ## AppImage
 
@@ -97,18 +97,37 @@ Alle Tastenkürzel auf einen Blick: [SHORTCUTS.de.md](SHORTCUTS.de.md)
 | `Leertaste` im Reiter „Bewegung“ | Anhalten und weiterspielen |
 | „Symmetrisch“ aus | Arme, Beine, Augen, Wangen und Ohren je Seite formen |
 | `Strg+Z`, `Strg+Umschalt+Z` oder `Strg+Y` | Rückgängig, Wiederholen |
-| `Strg+N`, `Strg+O`, `Strg+S`, `Strg+Umschalt+S` | Neu, Öffnen, Speichern, Speichern als |
+| `Strg+L` | Bibliothek ein- und ausblenden |
+| `Strg+N`, `Strg+S`, `Strg+Umschalt+S` | Neu, Speichern, Speichern als |
+| `Strg+O` | Datei aus einem beliebigen Ordner öffnen |
 | `Strg+E` | Als GLB exportieren |
 | `Strg+G` | Für Godot exportieren |
 | „Bereich zurücksetzen“ | Alle Regler eines Bereichs zurücksetzen |
 | „KI-Agenten“ ganz unten | KI-Agenten den Editor benutzen lassen |
 | „English“ / „Deutsch“ ganz unten | Sprache wechseln |
 
-Bei „Neu“, „Öffnen“ und beim Schließen fragt der Editor nach, wenn Änderungen noch
+Bei „Neu“, beim Öffnen einer Figur und beim Schließen fragt der Editor nach, wenn Änderungen noch
 nicht gespeichert sind. Vorlagen und Zufall lassen sich rückgängig machen.
 
 Die App startet auf Englisch und merkt sich die gewählte Sprache in
 `~/.config/konutra3d/language` (oder unter `$XDG_CONFIG_HOME`).
+
+## Bibliothek
+
+„Bibliothek“ zeigt alle deine Figuren mit Bild, wahlweise den ganzen Körper oder das
+Gesicht. Ein Klick öffnet die Figur. Über „…“ oder einen Rechtsklick kannst du sie
+duplizieren, umbenennen oder in den Papierkorb legen, aus dem dein Desktop sie
+wiederherstellen kann. Du kannst nach Namen suchen und sortieren.
+
+„Speichern“ fragt beim ersten Mal nach einem Namen und legt die Figur in den Ordner
+`Konutra3D` bei deinen Dokumenten. Figuren, die du in anderen Ordnern öffnest oder
+speicherst, erscheinen ebenfalls in der Bibliothek, und „Figuren hinzufügen …“ holt
+mehrere auf einmal dazu. Diese Dateien bleiben, wo sie sind; „Aus der Bibliothek
+nehmen“ streicht sie nur von der Liste.
+
+Die Liste der hinzugefügten Figuren steht in `~/.config/konutra3d/library.json`. Die
+Bilder liegen in `~/.cache/konutra3d/pictures` und dürfen jederzeit gelöscht werden,
+der Editor macht sie bei Bedarf neu.
 
 ## KI-Agenten
 
@@ -142,7 +161,7 @@ benutzt. Die Verbindung ist dabei schon eingeschaltet.
 | `set_expression` | Fertige Gesichtsausdrücke |
 | `undo`, `redo` | Schritte zurücknehmen und wiederholen |
 | `set_view`, `take_picture` | Kamera, Bewegungen und Bilder für den Agenten |
-| `open_figure`, `save_figure`, `export_glb` | Dateien |
+| `list_figures`, `open_figure`, `save_figure`, `export_glb` | Bibliothek und Dateien |
 
 Die Verbindung ist aus, bis du sie erlaubst, und endet mit dem Fenster. Sie ist nur
 von diesem Computer aus erreichbar und nicht für Webseiten, hat aber kein Passwort:

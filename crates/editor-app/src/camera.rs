@@ -72,6 +72,11 @@ impl ViewPreset {
         }
     }
 
+    /// Where a camera stands to show a figure of the given height.
+    pub fn transform(self, height: f32) -> Transform {
+        self.view(height).transform()
+    }
+
     /// View of a figure of the given height.
     fn view(self, height: f32) -> View {
         // Centre and height of the frame as a fraction of the body height.
@@ -202,15 +207,20 @@ impl Plugin for CameraPlugin {
     }
 }
 
+pub fn perspective() -> Projection {
+    PerspectiveProjection {
+        fov: FOV,
+        near: 0.02,
+        ..default()
+    }
+    .into()
+}
+
 fn spawn_camera(mut commands: Commands) {
     let orbit = OrbitCamera::new(START_HEIGHT);
     commands.spawn((
         Camera3d::default(),
-        Projection::from(PerspectiveProjection {
-            fov: FOV,
-            near: 0.02,
-            ..default()
-        }),
+        perspective(),
         orbit.current.transform(),
         orbit,
     ));

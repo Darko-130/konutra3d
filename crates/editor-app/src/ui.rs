@@ -5,6 +5,7 @@ use crate::{
     camera::{OrbitCamera, ViewPreset},
     document::{Action, Document, Leave},
     language::UiLanguage,
+    library_ui,
     motion::Playback,
     scene::{Editing, Figure, FigureHeight, Visible},
     sculpt::Sculpt,
@@ -55,7 +56,14 @@ impl Plugin for UiPlugin {
             .add_systems(Startup, spawn_ui_camera)
             .add_systems(
                 EguiPrimaryContextPass,
-                (side_panel, pointer_hint, unsaved_question).chain(),
+                (
+                    side_panel,
+                    pointer_hint,
+                    library_ui::window,
+                    unsaved_question,
+                    library_ui::name_question,
+                )
+                    .chain(),
             );
     }
 }
@@ -261,9 +269,9 @@ fn document_buttons(
         [
             (lang.pick("New", "Neu"), "Ctrl+N", Action::New, true),
             (
-                lang.pick("Open …", "Öffnen …"),
-                "Ctrl+O",
-                Action::Open,
+                lang.pick("Library", "Bibliothek"),
+                "Ctrl+L",
+                Action::Library,
                 true,
             ),
             (lang.pick("Save", "Speichern"), "Ctrl+S", Action::Save, true),
@@ -463,11 +471,11 @@ fn unsaved_question(
     mut actions: MessageWriter<Action>,
 ) -> Result {
     let lang = language.0;
-    let Some(leave) = document.question else {
+    let Some(leave) = &document.question else {
         return Ok(());
     };
     let discard = match leave {
-        Leave::New | Leave::Open => lang.pick("Discard", "Verwerfen"),
+        Leave::New | Leave::Open | Leave::OpenFile(_) => lang.pick("Discard", "Verwerfen"),
         Leave::Quit => lang.pick("Quit without saving", "Ohne Speichern beenden"),
     };
     let modal = egui::Modal::new("unsaved".into()).show(contexts.ctx_mut()?, |ui| {

@@ -8,6 +8,7 @@ mod tools;
 use crate::{
     camera::OrbitCamera,
     document::{Document, Message},
+    library::Library,
     motion::Playback,
     scene::{Figure, FigureHeight, ShapeSet, Shaper, Visible},
     sculpt::Sculpt,
@@ -204,6 +205,7 @@ impl Plugin for AgentPlugin {
 struct Editor<'w, 's> {
     figure: ResMut<'w, Figure>,
     document: ResMut<'w, Document>,
+    library: Res<'w, Library>,
     shaper: Res<'w, Shaper>,
     height: Res<'w, FigureHeight>,
     playback: ResMut<'w, Playback>,

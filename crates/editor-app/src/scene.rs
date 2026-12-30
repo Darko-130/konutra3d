@@ -1,8 +1,9 @@
 //! Figure, floor and light.
 
+use crate::studio;
 use bevy::{
     asset::RenderAssetUsages,
-    camera::visibility::NoFrustumCulling,
+    camera::visibility::{NoFrustumCulling, RenderLayers},
     image::{
         CompressedImageFormats, ImageAddressMode, ImageFilterMode, ImageSampler,
         ImageSamplerDescriptor, ImageType,
@@ -17,7 +18,7 @@ use character_core::{
     wardrobe::{HAIR_CUTOFF, TINTED, UNTINTED},
     zones::ZoneMap,
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 /// Matte, neutral tone.
 const CLAY: Color = Color::srgb(0.55, 0.55, 0.55);
@@ -59,7 +60,7 @@ impl Editing {
 }
 
 #[derive(Resource)]
-pub struct Shaper(pub Morpher);
+pub struct Shaper(pub Arc<Morpher>);
 
 /// Current positions of the figure as shown.
 #[derive(Resource)]
@@ -117,7 +118,7 @@ impl Plugin for ScenePlugin {
         // frame.
         app.insert_resource(Shape::new(morpher.figure(&Character::default())))
             .insert_resource(Zones(ZoneMap::new(&morpher)))
-            .insert_resource(Shaper(morpher))
+            .insert_resource(Shaper(Arc::new(morpher)))
             .insert_resource(Editing {
                 symmetric: true,
                 side: Side::Left,
@@ -162,12 +163,7 @@ fn spawn_character(
         FigureMesh,
         NoFrustumCulling,
         Mesh3d(meshes.add(to_bevy_mesh(shaper.0.base()))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: CLAY,
-            perceptual_roughness: 0.85,
-            reflectance: 0.3,
-            ..default()
-        })),
+        MeshMaterial3d(materials.add(clay_material())),
     ));
 }
 
@@ -209,14 +205,28 @@ fn color(
     for texture in old.iter().flatten() {
         images.remove(texture);
     }
-    if let Some(look) = look {
-        material.base_color = Color::WHITE;
-        material.base_color_texture = Some(images.add(body_texture(&look)));
-        material.perceptual_roughness = 1.0;
-        material.metallic_roughness_texture = Some(images.add(body_gloss()));
-    } else {
-        material.base_color = CLAY;
-        material.perceptual_roughness = 0.85;
+    *material = match look {
+        Some(look) => skin_material(body_texture(&look), &mut images),
+        None => clay_material(),
+    };
+}
+
+fn clay_material() -> StandardMaterial {
+    StandardMaterial {
+        base_color: CLAY,
+        perceptual_roughness: 0.85,
+        reflectance: 0.3,
+        ..default()
+    }
+}
+
+pub fn skin_material(texture: Image, images: &mut Assets<Image>) -> StandardMaterial {
+    StandardMaterial {
+        base_color_texture: Some(images.add(texture)),
+        perceptual_roughness: 1.0,
+        metallic_roughness_texture: Some(images.add(body_gloss())),
+        reflectance: 0.3,
+        ..default()
     }
 }
 
@@ -320,9 +330,10 @@ fn dress(
         mesh.insert_indices(indices(&dressed.body));
     }
     for (garment, mesh) in dressed.garments {
-        let material = known
-            .entry(garment)
-            .or_insert_with(|| materials.add(garment_material(garment, &mut images)));
+        let material = known.entry(garment).or_insert_with(|| {
+            let texture = images.add(garment_texture(garment));
+            materials.add(garment_material(garment, texture))
+        });
         commands.spawn((
             Worn {
                 garment,
@@ -335,9 +346,8 @@ fn dress(
     }
 }
 
-/// The colour comes from the vertices, see `paint`.
-fn garment_material(garment: Garment, images: &mut Assets<Image>) -> StandardMaterial {
-    let texture = Image::from_buffer(
+fn garment_texture(garment: Garment) -> Image {
+    Image::from_buffer(
         garment.texture(),
         ImageType::Extension("png"),
         CompressedImageFormats::NONE,
@@ -348,9 +358,14 @@ fn garment_material(garment: Garment, images: &mut Assets<Image>) -> StandardMat
             ..ImageSamplerDescriptor::linear()
         }),
         RenderAssetUsages::RENDER_WORLD,
-    );
+    )
+    .expect("covered by tests: valid PNG")
+}
+
+/// The colour comes from the vertices, see `garment_colors`.
+pub fn garment_material(garment: Garment, texture: Handle<Image>) -> StandardMaterial {
     StandardMaterial {
-        base_color_texture: Some(images.add(texture.expect("covered by tests: valid PNG"))),
+        base_color_texture: Some(texture),
         alpha_mode: match garment.slot() {
             Slot::Brows | Slot::Lashes => AlphaMode::Blend,
             _ if garment.has_transparency() => AlphaMode::Mask(HAIR_CUTOFF),
@@ -443,21 +458,66 @@ fn paint(
             continue;
         };
         let garment = shaper.0.wardrobe().get(worn.garment);
-        let linear = |[r, g, b]: [u8; 3]| Color::srgb_u8(r, g, b).to_linear().to_f32_array();
-        let mut colors = vec![linear(UNTINTED); garment.mesh.vertices.len()];
-        let chosen = linear(figure.0.outfit.color(worn.garment.slot()));
-        for part in garment.mesh.parts.iter().filter(|p| p.name == TINTED) {
-            let first = part.first_triangle as usize;
-            let triangles = &garment.mesh.triangles[first..][..part.triangle_count as usize];
-            for &vertex in triangles.iter().flatten() {
-                colors[vertex as usize] = chosen;
-            }
-        }
+        let chosen = figure.0.outfit.color(worn.garment.slot());
+        let mut colors = garment_colors(&garment.mesh, chosen);
         for (color, vertex) in colors.iter_mut().zip(&garment.mesh.vertices) {
             let tint = tint(usize::from(garment.skin[vertex.position as usize]));
             *color = std::array::from_fn(|i| color[i] * tint[i]);
         }
         mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
+    }
+}
+
+fn garment_colors(mesh: &BaseMesh, chosen: [u8; 3]) -> Vec<[f32; 4]> {
+    let linear = |[r, g, b]: [u8; 3]| Color::srgb_u8(r, g, b).to_linear().to_f32_array();
+    let mut colors = vec![linear(UNTINTED); mesh.vertices.len()];
+    let chosen = linear(chosen);
+    for part in mesh.parts.iter().filter(|p| p.name == TINTED) {
+        let first = part.first_triangle as usize;
+        let triangles = &mesh.triangles[first..][..part.triangle_count as usize];
+        for &vertex in triangles.iter().flatten() {
+            colors[vertex as usize] = chosen;
+        }
+    }
+    colors
+}
+
+/// Everything to show a figure besides the edited one.
+pub struct Model {
+    pub body: Mesh,
+    pub skin: Image,
+    pub garments: Vec<(Garment, Mesh, Image)>,
+    /// Without shoes.
+    pub height: f32,
+}
+
+impl Model {
+    pub fn new(morpher: &Morpher, character: &Character) -> Self {
+        let (base, wardrobe) = (morpher.base(), morpher.wardrobe());
+        let shaped = morpher.figure(character);
+        let dressed = wardrobe.dress(base, &character.outfit);
+        let mut body = to_bevy_mesh(base);
+        body.insert_indices(indices(&dressed.body));
+        set_shape(&mut body, base, &shaped.positions);
+        body.insert_attribute(
+            Mesh::ATTRIBUTE_COLOR,
+            vec![[1.0_f32; 4]; base.vertices.len()],
+        );
+        let garments = dressed.garments.into_iter().map(|(garment, shown)| {
+            let whole = &wardrobe.get(garment).mesh;
+            let mut mesh = to_bevy_mesh(&shown);
+            let fitted = wardrobe.fit(garment, &character.outfit, &shaped);
+            set_shape(&mut mesh, whole, &fitted);
+            let colors = garment_colors(whole, character.outfit.color(garment.slot()));
+            mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
+            (garment, mesh, garment_texture(garment))
+        });
+        Self {
+            garments: garments.collect(),
+            body,
+            skin: body_texture(&character.look),
+            height: bounds(&shaped.positions).1[1] - shaped.lift,
+        }
     }
 }
 
@@ -538,6 +598,7 @@ fn spawn_lights(mut commands: Commands) {
             }
             .build(),
             Transform::from_translation(from).looking_at(Vec3::ZERO, Vec3::Y),
+            RenderLayers::from_layers(&[0, studio::LAYER]),
         ));
     }
 }
@@ -556,10 +617,8 @@ mod tests {
 
     #[test]
     fn every_texture_loads() {
-        let mut images = Assets::<Image>::default();
         for &garment in Garment::ALL {
-            let material = garment_material(garment, &mut images);
-            let image = images.get(&material.base_color_texture.unwrap()).unwrap();
+            let image = garment_texture(garment);
             assert_eq!(image.size(), UVec2::splat(512), "{garment:?}");
             assert!(image.texture_descriptor.format.is_srgb(), "{garment:?}");
         }

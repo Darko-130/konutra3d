@@ -1,7 +1,7 @@
 //! Direct shaping: drag the body instead of moving sliders.
 
 use crate::{
-    camera::pointer_in_view,
+    camera::{OrbitCamera, pointer_in_view},
     motion::Playback,
     scene::{Editing, Figure, Highlight, Shape, Shaper, Zones, side_of},
     ui::Tab,
@@ -58,7 +58,7 @@ fn find_grab(
     keys: Res<ButtonInput<KeyCode>>,
     egui: Res<EguiWantsInput>,
     window: Single<&Window, With<PrimaryWindow>>,
-    camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
+    camera: Single<(&Camera, &GlobalTransform), With<OrbitCamera>>,
     shaper: Res<Shaper>,
     shape: Res<Shape>,
     zones: Res<Zones>,
@@ -118,7 +118,7 @@ fn sideways_axis(camera: &GlobalTransform) -> usize {
 fn drag(
     sculpt: Res<Sculpt>,
     motion: Res<AccumulatedMouseMotion>,
-    camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
+    camera: Single<(&Camera, &GlobalTransform), With<OrbitCamera>>,
     shaper: Res<Shaper>,
     shape: Res<Shape>,
     editing: Res<Editing>,

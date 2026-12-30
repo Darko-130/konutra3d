@@ -7,8 +7,9 @@
 | Tasten | Was passiert |
 |---|---|
 | `Strg` + `N` | Neue Figur beginnen. Fragt vorher nach, wenn Änderungen nicht gespeichert sind |
-| `Strg` + `O` | Gespeicherte Figur öffnen. Fragt vorher nach, wenn Änderungen nicht gespeichert sind |
-| `Strg` + `S` | Figur speichern. Fragt beim ersten Mal nach dem Dateinamen |
+| `Strg` + `L` | Bibliothek mit allen Figuren ein- oder ausblenden |
+| `Strg` + `O` | Figur aus einem beliebigen Ordner öffnen. Fragt vorher nach, wenn Änderungen nicht gespeichert sind |
+| `Strg` + `S` | Figur speichern. Fragt beim ersten Mal nach einem Namen |
 | `Strg` + `Umschalt` + `S` | Figur unter neuem Namen speichern |
 | `Strg` + `E` | Als GLB-Datei exportieren, zum Beispiel für Blender |
 | `Strg` + `G` | Als GLB-Datei für Godot exportieren |
@@ -57,6 +58,7 @@ In den Reitern „Mimik“ und „Bewegung“ dreht auch das Ziehen mit links au
 
 ## Gut zu wissen
 
+- Bei offener Bibliothek wirken nur `Strg` + `L` und `Esc`, beide schließen sie.
 - Während du in ein Zahlenfeld tippst, sind die Tastenkürzel ausgeschaltet.
 - Kürzel mit `Strg` richten sich nach dem Buchstaben auf der Taste. `Strg` + `Z`
   passt also auch auf deutschen Tastaturen.

@@ -36,3 +36,5 @@ bevy_egui = { workspace = true, features = [
 ] }
 # File dialogs through the desktop portal, otherwise zenity.
 rfd.workspace = true
+# Deleted figures can be restored from the desktop.
+trash.workspace = true

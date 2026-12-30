@@ -4,10 +4,10 @@
 
 A desktop app for Linux (Wayland and X11) for shaping 3D human characters. It
 offers sliders for body and face, direct shaping with the mouse, skin, make-up and eyes, hair and
-clothes, facial expressions, presets, random figures, motions, undo, saving and loading, and GLB export with a skeleton. The
+clothes, facial expressions, presets, random figures, motions, undo, a library with pictures of all figures, and GLB export with a skeleton. The
 user interface is available in English and German.
 
-Status: **milestone 13**.
+Status: **milestone 14**.
 
 ![Eight very different figures side by side](docs/figures.jpg)
 
@@ -18,7 +18,7 @@ Status: **milestone 13**.
 | ![Body tab with sliders](docs/body.png) | ![Face tab with a close-up of the head](docs/face.png) |
 | ![Look tab with skin tones and eyes](docs/look.png) | ![Clothes tab with a dressed figure](docs/clothes.png) |
 | ![Expression tab with a laughing figure](docs/expression.png) | ![Motion tab with a running figure](docs/motion.png) |
-| ![Menu that lets AI agents in](docs/agents.png) | |
+| ![Menu that lets AI agents in](docs/agents.png) | ![Library with a picture of every figure](docs/library.png) |
 
 ## AppImage
 
@@ -97,18 +97,35 @@ All shortcuts at a glance: [SHORTCUTS.md](SHORTCUTS.md)
 | “Clothes” off | Hide hair and clothes in the editor while shaping the body |
 | “Symmetric” off | Shape arms, legs, eyes, cheeks and ears per side |
 | `Ctrl+Z`, `Ctrl+Shift+Z` or `Ctrl+Y` | Undo, redo |
-| `Ctrl+N`, `Ctrl+O`, `Ctrl+S`, `Ctrl+Shift+S` | New, open, save, save as |
+| `Ctrl+L` | Show or hide the library |
+| `Ctrl+N`, `Ctrl+S`, `Ctrl+Shift+S` | New, save, save as |
+| `Ctrl+O` | Open a file from any folder |
 | `Ctrl+E` | Export as GLB |
 | `Ctrl+G` | Export for Godot |
 | “Reset section” | Reset all sliders of a section |
 | “AI agents” at the bottom | Let AI agents use the editor |
 | “English” / “Deutsch” at the bottom | Switch the language |
 
-“New”, “Open” and closing the window ask first if there are unsaved changes.
+“New”, opening a figure and closing the window ask first if there are unsaved changes.
 Presets and random figures can be undone.
 
 The app starts in English and remembers the chosen language in
 `~/.config/konutra3d/language` (or below `$XDG_CONFIG_HOME`).
+
+## Library
+
+“Library” shows all your figures with a picture, either the full body or the face.
+A click opens a figure. “…” or a right click offers more: duplicate, rename, or move
+to the trash, from which your desktop can restore it. You can search by name and sort.
+
+“Save” asks for a name the first time and puts the figure into the folder `Konutra3D`
+among your documents. Figures you open from or save to other folders appear in the
+library too, and “Add figures …” brings in several at once. Those files stay where
+they are; “Remove from the library” only takes them off the list.
+
+The list of added figures is in `~/.config/konutra3d/library.json`. The pictures are
+in `~/.cache/konutra3d/pictures` and can be deleted at any time; the editor takes them
+again when needed.
 
 ## AI agents
 
@@ -141,7 +158,7 @@ connection switched on.
 | `set_expression` | Ready-made expressions |
 | `undo`, `redo` | Take back and repeat steps |
 | `set_view`, `take_picture` | Camera, motions, and pictures for the agent |
-| `open_figure`, `save_figure`, `export_glb` | Files |
+| `list_figures`, `open_figure`, `save_figure`, `export_glb` | Library and files |
 
 The connection is off until you allow it and ends with the window. It can only be
 reached from this computer and not by web pages, but there is no password: while it is

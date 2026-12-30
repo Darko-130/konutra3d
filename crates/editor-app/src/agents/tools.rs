@@ -1,7 +1,7 @@
 //! The tools themselves: what agents see and what happens.
 
 use super::{Editor, Outcome};
-use crate::{camera::ViewPreset, document::Message, ui::Tab};
+use crate::{camera::ViewPreset, document::Message, library::stem, ui::Tab};
 use character_core::{
     Character, Detail, Eyes, Garment, Language, Param, Region, Slot, animation::Motion,
     expression::EXPRESSIONS, file, look::EyeKind, presets::PRESETS,
@@ -238,6 +238,12 @@ pub fn definitions() -> Vec<Value> {
             "Take a picture",
             "Picture of the figure as the window shows it.",
             json!({ "view": view }),
+        ),
+        definition(
+            "list_figures",
+            "List saved figures",
+            "Names and files of all figures in the user's library, and the folder for new ones.",
+            json!({}),
         ),
         definition_with(
             "open_figure",
@@ -519,6 +525,15 @@ impl Editor<'_, '_> {
                 self.sculpt.hidden = true;
                 Outcome::Picture
             }
+            "list_figures" => {
+                let files = self.library.files().into_iter();
+                let figures = files.map(|path| json!({ "name": stem(&path), "path": path }));
+                let list = json!({
+                    "folder": self.library.folder(),
+                    "figures": figures.collect::<Vec<_>>(),
+                });
+                Outcome::Text(list.to_string())
+            }
             "open_figure" => {
                 let path = arguments.path("json")?;
                 let discard = arguments.flag("discard_unsaved")?.unwrap_or(false);
@@ -533,7 +548,11 @@ impl Editor<'_, '_> {
                 self.change(tool, opened)
             }
             "save_figure" => {
-                self.document.save(&arguments.target("json")?, &character);
+                let path = arguments.target("json")?;
+                if path.parent() == self.library.folder() {
+                    self.library.prepare().map_err(|e| e.to_string())?;
+                }
+                self.document.save(&path, &character);
                 Outcome::Text(self.document.outcome()?)
             }
             "export_glb" => {
@@ -620,7 +639,7 @@ mod tests {
     fn definitions_are_complete_and_unique() {
         let tools = definitions();
         let mut names: Vec<_> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names.len(), 14);
+        assert_eq!(names.len(), 15);
         for tool in &tools {
             assert_eq!(tool["inputSchema"]["type"], "object");
             for name in tool["inputSchema"]["required"].as_array().unwrap() {
@@ -629,7 +648,7 @@ mod tests {
         }
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 14);
+        assert_eq!(names.len(), 15);
     }
 
     #[test]
