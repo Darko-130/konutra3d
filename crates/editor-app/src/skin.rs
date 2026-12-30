@@ -3,6 +3,7 @@
 //! Pores and shine are the same for all figures. They are computed once, while the
 //! figure can already be seen.
 
+use crate::lighting::KEY_LIGHT;
 use bevy::{
     asset::{RenderAssetUsages, embedded_asset},
     image::{ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
@@ -37,6 +38,7 @@ pub struct Skin {
 struct Settings {
     scatter: f32,
     surface: f32,
+    key_light: Vec3,
 }
 
 impl MaterialExtension for Skin {
@@ -71,6 +73,7 @@ impl SkinMaps {
                 // Blood hardly shows through dark skin.
                 scatter: 0.4 + 0.6 * skin::lightness(skin),
                 surface: 1.0,
+                key_light: KEY_LIGHT.normalize(),
             }),
         }
     }
@@ -82,6 +85,7 @@ impl SkinMaps {
             extension: self.extension(Settings {
                 scatter: 0.0,
                 surface: 0.0,
+                key_light: KEY_LIGHT.normalize(),
             }),
         }
     }

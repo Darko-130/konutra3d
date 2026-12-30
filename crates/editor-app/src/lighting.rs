@@ -33,17 +33,15 @@ const GATHERED: usize = 32;
 /// Brightness of the room in cd/m² where it is 1.
 const ROOM: f32 = 600.0;
 
+/// Where the key light stands, which casts the main shadow.
+pub const KEY_LIGHT: Vec3 = Vec3::new(-2.0, 3.0, 3.0);
+
 /// Lamps: where they stand, colour, illuminance in lux, and whether they cast
 /// shadows. Without them the rim light would shine through the head into mouth
 /// and ears.
 const LAMPS: [(Vec3, Color, f32, bool); 3] = [
     // Key, warm.
-    (
-        Vec3::new(-2.0, 3.0, 3.0),
-        Color::srgb(1.0, 0.90, 0.78),
-        4400.0,
-        true,
-    ),
+    (KEY_LIGHT, Color::srgb(1.0, 0.90, 0.78), 4400.0, true),
     // Fill, cool.
     (
         Vec3::new(3.0, 1.2, 2.2),

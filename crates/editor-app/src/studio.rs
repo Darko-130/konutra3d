@@ -36,7 +36,7 @@ const PLACE: Vec3 = Vec3::new(100.0, 0.0, 0.0);
 pub const SIZE: UVec2 = UVec2::new(256, 384);
 pub const VIEWS: [ViewPreset; 2] = [ViewPreset::Body, ViewPreset::Face];
 /// Counts up when light or skin changes, so that all pictures are taken again.
-const LIGHTING: u32 = 3;
+const LIGHTING: u32 = 4;
 /// Until everything has certainly reached the graphics card.
 const FRAMES_TO_DRAW: u8 = 3;
 /// Decoding many at once would make the window stutter.

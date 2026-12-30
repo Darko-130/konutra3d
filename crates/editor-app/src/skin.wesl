@@ -2,9 +2,7 @@
 
 import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
-    mesh_types::MESH_FLAGS_SHADOW_RECEIVER_BIT,
     mesh_view_bindings::{lights, view},
-    mesh_view_types::DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT,
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
     pbr_types::PbrInput,
@@ -16,6 +14,8 @@ struct Skin {
     scatter: f32,
     // 1 with pores and shine, 0 for the plain grey figure.
     surface: f32,
+    // Direction to the lamp whose light spreads.
+    key_light: vec3<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> skin: Skin;
@@ -24,7 +24,9 @@ struct Skin {
 @group(constants::MATERIAL_BIND_GROUP) @binding(103) var gloss: texture_2d<f32>;
 
 // Red light travels farthest below the surface.
-const REACH: vec3<f32> = vec3<f32>(0.36, 0.15, 0.09);
+const REACH: vec3<f32> = vec3<f32>(0.32, 0.17, 0.12);
+// In metres.
+const ABOVE: f32 = 0.01;
 const INVERSE_PI: f32 = 0.31830987;
 
 @fragment
@@ -61,7 +63,7 @@ fn with_pores(normal: vec3<f32>, slope: vec2<f32>, in: VertexOutput) -> vec3<f32
 }
 
 // Light that enters the skin comes out again beside that place. Hence the edge of
-// a shadow is soft and reddish. This is what the lamps add there.
+// a shadow is soft and reddish. This is what the key light adds there.
 fn spread_light(pbr: PbrInput, amount: f32) -> vec3<f32> {
     var added = vec3(0.0);
     if amount <= 0.0 {
@@ -74,23 +76,25 @@ fn spread_light(pbr: PbrInput, amount: f32) -> vec3<f32> {
         view.view_from_world[2].z,
         view.view_from_world[3].z,
     ), pbr.world_position);
+    // Just above the skin, where it does not lie in its own shadow. So only other
+    // parts count: the jaw keeps the light away from the neck.
+    let above = pbr.world_position + vec4(pbr.world_normal * ABOVE, 0.0);
     for (var i = 0u; i < lights.n_directional_lights; i++) {
-        let facing = dot(pbr.world_normal, lights.directional_lights[i].direction_to_light);
+        let direction = lights.directional_lights[i].direction_to_light;
+        // Only the edge of the main shadow is seen as such. The other lamps would
+        // leave red patches on jaw and neck.
+        if dot(direction, skin.key_light) < 0.999 {
+            continue;
+        }
+        let facing = dot(pbr.world_normal, direction);
         let wrapped = saturate((facing + reach) / (1.0 + reach));
         let more = max(wrapped * sqrt(wrapped) - saturate(facing), vec3(0.0));
         // Most of the skin is well lit or turned away and is done here.
         if more.r <= 0.0 {
             continue;
         }
-        var shadow = 1.0;
-        let flags = lights.directional_lights[i].flags;
-        if facing > 0.0 && (pbr.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u
-                && (flags & DIRECTIONAL_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u {
-            shadow = fetch_directional_shadow(
-                i, pbr.world_position, pbr.world_normal, view_z, pbr.frag_coord.xy);
-            // Turned away, the skin lies in its own shadow, which says nothing.
-            shadow = mix(1.0, shadow, smoothstep(0.0, 0.2, facing));
-        }
+        let shadow = fetch_directional_shadow(
+            i, above, pbr.world_normal, view_z, pbr.frag_coord.xy);
         added += more * shadow * lights.directional_lights[i].color.rgb;
     }
     return added * pbr.material.base_color.rgb * INVERSE_PI * view.exposure;
