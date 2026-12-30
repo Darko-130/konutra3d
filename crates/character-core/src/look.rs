@@ -28,6 +28,9 @@ const PIECES: usize = 8;
 /// Value in the map of the skin that leaves the colour as it is.
 pub(crate) const MIDDLE: f32 = 200.0;
 
+/// No skin reflects more light than this value stands for.
+const BRIGHTEST: f32 = 246.0;
+
 /// Edge of the iris as a share of the eye's radius on the picture.
 const IRIS_RADIUS: f32 = 0.355;
 
@@ -213,7 +216,10 @@ impl Look {
         // The skin takes up most of the texture, hence the table.
         let shaded = |color: [u8; 3]| -> Vec<[u8; 4]> {
             let shades = (0..=255u8).map(|shade| {
-                let [r, g, b] = color.map(|x| (f32::from(x) * f32::from(shade) / MIDDLE) as u8);
+                let light = color.map(|x| f32::from(x) * f32::from(shade) / MIDDLE);
+                // Cutting off single channels would turn light skin white.
+                let most = light.into_iter().fold(BRIGHTEST, f32::max);
+                let [r, g, b] = light.map(|x| (x * BRIGHTEST / most) as u8);
                 [r, g, b, 255]
             });
             shades.collect()
@@ -356,6 +362,22 @@ mod tests {
         let at = |x: f32| (x * SIZE as f32) as usize;
         let start = (at(v) * SIZE + at(u)) * 4;
         texture[start..start + 3].try_into().unwrap()
+    }
+
+    #[test]
+    fn light_skin_keeps_its_hue() {
+        let look = Look {
+            skin: [251, 230, 218],
+            ..Default::default()
+        };
+        let texture = look.texture();
+        let skin = texture.as_chunks::<4>().0.iter();
+        // Neither white nor cut off.
+        let bright = skin.filter(|p| p[0] >= 240);
+        let (all, pale) = bright.fold((0, 0), |(all, pale), p| {
+            (all + 1, pale + usize::from(p[0] < p[2].saturating_add(20)))
+        });
+        assert!(all > 100_000 && pale * 50 < all, "{pale} of {all}");
     }
 
     #[test]

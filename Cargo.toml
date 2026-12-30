@@ -4,7 +4,7 @@ members = ["crates/*"]
 default-members = ["crates/*"]
 
 [workspace.package]
-version = "0.8.1"
+version = "0.8.2"
 edition = "2024"
 rust-version = "1.97.1"
 publish = false
@@ -25,6 +25,7 @@ trash = { version = "5.4.2", default-features = false, features = [
     "jiff",
 ] }
 base64 = "0.23.1"
+half = "2.7.1"
 tiny_http = { version = "0.12.0", default-features = false }
 bevy_egui = { version = "0.43.2", default-features = false }
 

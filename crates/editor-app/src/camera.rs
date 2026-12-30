@@ -1,6 +1,7 @@
 //! Orbit camera with view presets.
 
 use crate::{
+    lighting::StudioLight,
     scene::FigureHeight,
     sculpt::{Sculpt, SculptSet},
 };
@@ -216,10 +217,11 @@ pub fn perspective() -> Projection {
     .into()
 }
 
-fn spawn_camera(mut commands: Commands) {
+fn spawn_camera(mut commands: Commands, light: Res<StudioLight>) {
     let orbit = OrbitCamera::new(START_HEIGHT);
     commands.spawn((
         Camera3d::default(),
+        light.camera(),
         perspective(),
         orbit.current.transform(),
         orbit,

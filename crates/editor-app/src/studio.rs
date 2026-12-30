@@ -4,6 +4,7 @@ use crate::{
     camera::{ViewPreset, perspective},
     folders,
     library::Library,
+    lighting::StudioLight,
     scene::{Model, Shaper, garment_material, skin_material},
 };
 use bevy::{
@@ -33,6 +34,8 @@ const PLACE: Vec3 = Vec3::new(100.0, 0.0, 0.0);
 /// Size of one of the two views, which lie side by side in a picture.
 pub const SIZE: UVec2 = UVec2::new(256, 384);
 pub const VIEWS: [ViewPreset; 2] = [ViewPreset::Body, ViewPreset::Face];
+/// Counts up when the light changes, so that all pictures are taken again.
+const LIGHTING: u32 = 2;
 /// Until everything has certainly reached the graphics card.
 const FRAMES_TO_DRAW: u8 = 3;
 /// Decoding many at once would make the window stutter.
@@ -81,17 +84,19 @@ impl Plugin for StudioPlugin {
 }
 
 fn file_of(id: u64) -> Option<PathBuf> {
-    Some(folder()?.join(format!("{id:016x}.jpg")))
+    Some(folder()?.join(format!("{id:016x}-{LIGHTING}.jpg")))
 }
 
 fn folder() -> Option<PathBuf> {
     Some(folders::cache()?.join("pictures"))
 }
 
+#[expect(clippy::too_many_arguments, reason = "inputs of a Bevy system")]
 fn work(
     mut commands: Commands,
     mut contexts: EguiContexts,
     shaper: Res<Shaper>,
+    light: Res<StudioLight>,
     mut pictures: ResMut<Pictures>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -119,7 +124,7 @@ fn work(
                 let size = SIZE * UVec2::new(VIEWS.len() as u32, 1);
                 let format = TextureFormat::Rgba8UnormSrgb;
                 let picture = images.add(Image::new_target_texture(size.x, size.y, format, None));
-                let mut set = cameras(&mut commands, &picture, model.height);
+                let mut set = cameras(&mut commands, &light, &picture, model.height);
                 set.extend(pose(
                     &mut commands,
                     model,
@@ -193,7 +198,12 @@ fn texture(ctx: &egui::Context, id: u64, picture: &image::RgbImage) -> egui::Tex
 }
 
 /// One camera for each view.
-fn cameras(commands: &mut Commands, picture: &Handle<Image>, height: f32) -> Vec<Entity> {
+fn cameras(
+    commands: &mut Commands,
+    light: &StudioLight,
+    picture: &Handle<Image>,
+    height: f32,
+) -> Vec<Entity> {
     let views = VIEWS.into_iter().enumerate();
     let cameras = views.map(|(index, view)| {
         let mut transform = view.transform(height);
@@ -215,6 +225,7 @@ fn cameras(commands: &mut Commands, picture: &Handle<Image>, height: f32) -> Vec
         commands
             .spawn((
                 Camera3d::default(),
+                light.camera(),
                 camera,
                 RenderTarget::Image(picture.clone().into()),
                 RenderLayers::layer(LAYER),

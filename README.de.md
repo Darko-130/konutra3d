@@ -200,6 +200,14 @@ anderen Augen sind CC0.
 culturalibre, „Erde“, „Gold, funkelnd“ und „Glühend“ von Elvaerwyn, zugeschnitten und
 skaliert; [Links](assets/licenses/MakeHuman-look.md).*
 
+## Licht
+
+Die Figur steht in einem Fotostudio: warmes Hauptlicht, kühles Aufhelllicht, ein
+Kantenlicht von hinten und ein Raum mit leuchtenden Flächen, der von allen Seiten
+Licht gibt und sich spiegelt. Der Raum wird beim Start berechnet, es gibt kein Bild
+davon. AgX passt die Helligkeit an den Bildschirm an, damit dunkle Haut ihre Form und
+helle Haut ihre Farbe behält. Exportierte Figuren enthalten kein Licht.
+
 ## Haare und Kleidung
 
 ![Sechs Figuren in Kleidern](docs/dresses.jpg)

@@ -1,9 +1,8 @@
-//! Figure, floor and light.
+//! Figure and floor.
 
-use crate::studio;
 use bevy::{
     asset::RenderAssetUsages,
-    camera::visibility::{NoFrustumCulling, RenderLayers},
+    camera::visibility::NoFrustumCulling,
     image::{
         CompressedImageFormats, ImageAddressMode, ImageFilterMode, ImageSampler,
         ImageSamplerDescriptor, ImageType,
@@ -22,6 +21,9 @@ use std::{collections::HashMap, sync::Arc};
 
 /// Matte, neutral tone.
 const CLAY: Color = Color::srgb(0.55, 0.55, 0.55);
+
+/// Of 255. Enough shine to give dark skin its shape.
+const SKIN_ROUGHNESS: u8 = 158;
 
 /// Factor on the material colour, warm instead of grey.
 const HIGHLIGHT_TINT: [f32; 4] = [1.5, 1.05, 0.6, 1.0];
@@ -131,11 +133,7 @@ impl Plugin for ScenePlugin {
             .init_resource::<Figure>()
             .init_resource::<FigureHeight>()
             .insert_resource(ClearColor(Color::srgb(0.20, 0.21, 0.22)))
-            .insert_resource(GlobalAmbientLight {
-                brightness: 120.0,
-                ..default()
-            })
-            .add_systems(Startup, (spawn_character, spawn_floor, spawn_lights))
+            .add_systems(Startup, (spawn_character, spawn_floor))
             .add_systems(
                 Update,
                 (
@@ -225,13 +223,18 @@ pub fn skin_material(texture: Image, images: &mut Assets<Image>) -> StandardMate
         base_color_texture: Some(images.add(texture)),
         perceptual_roughness: 1.0,
         metallic_roughness_texture: Some(images.add(body_gloss())),
-        reflectance: 0.3,
+        reflectance: 0.5,
         ..default()
     }
 }
 
 /// With smaller versions of itself, otherwise the pores would flicker from afar.
 fn body_texture(look: &Look) -> Image {
+    // Light has to be averaged, not the values of sRGB, which would get darker.
+    let linear: [f32; 256] = std::array::from_fn(|value| srgb_to_linear(value as f32 / 255.0));
+    let back: Vec<u8> = (0..=4096)
+        .map(|value| (linear_to_srgb(value as f32 / 4096.0) * 255.0).round() as u8)
+        .collect();
     let mut data = look.texture();
     let mut size = look::SIZE;
     let mut start = 0;
@@ -249,8 +252,8 @@ fn body_texture(look: &Look) -> Image {
                 .zip(lower.as_chunks::<2>().0)
             {
                 next.extend(std::array::from_fn::<u8, 4, _>(|i| {
-                    let sum = [a[0], a[1], b[0], b[1]].map(|p| u16::from(p[i]));
-                    (sum.iter().sum::<u16>() / 4) as u8
+                    let light = [a[0], a[1], b[0], b[1]].map(|p| linear[usize::from(p[i])]);
+                    back[(light.iter().sum::<f32>() * 1024.0).round() as usize]
                 }));
             }
         }
@@ -269,6 +272,22 @@ fn body_texture(look: &Look) -> Image {
     image
 }
 
+fn srgb_to_linear(value: f32) -> f32 {
+    if value <= 0.04045 {
+        value / 12.92
+    } else {
+        ((value + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn linear_to_srgb(value: f32) -> f32 {
+    if value <= 0.0031308 {
+        value * 12.92
+    } else {
+        1.055 * value.powf(1.0 / 2.4) - 0.055
+    }
+}
+
 /// Eyes are shiny and skin is not. The green channel holds the roughness.
 fn body_gloss() -> Image {
     const SIZE: usize = 128;
@@ -279,7 +298,7 @@ fn body_gloss() -> Image {
         for x in 0..SIZE {
             let [x, y] = [x, y].map(|at| at as f32 + 0.5);
             let eye = x >= left && x < left + side && y >= top && y < top + side;
-            data.extend([0, if eye { 40 } else { 205 }, 0, 255]);
+            data.extend([0, if eye { 40 } else { SKIN_ROUGHNESS }, 0, 255]);
         }
     }
     image.data = Some(data);
@@ -577,32 +596,6 @@ fn spawn_floor(
     ));
 }
 
-/// Key light, weak fill light and rim light from behind. Without shadows the rim
-/// light would shine through the head into mouth and ears.
-fn spawn_lights(mut commands: Commands) {
-    for (from, illuminance, shadows) in [
-        (Vec3::new(-2.0, 3.0, 3.0), 5500.0, true),
-        (Vec3::new(3.0, 1.5, 2.0), 1000.0, false),
-        (Vec3::new(1.0, 2.5, -3.0), 4000.0, true),
-    ] {
-        commands.spawn((
-            DirectionalLight {
-                illuminance,
-                shadow_maps_enabled: shadows,
-                ..default()
-            },
-            bevy::light::CascadeShadowConfigBuilder {
-                maximum_distance: 10.0,
-                first_cascade_far_bound: 2.5,
-                ..default()
-            }
-            .build(),
-            Transform::from_translation(from).looking_at(Vec3::ZERO, Vec3::Y),
-            RenderLayers::from_layers(&[0, studio::LAYER]),
-        ));
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -613,6 +606,16 @@ mod tests {
         assert_eq!(image.texture_descriptor.mip_level_count, 12);
         let pixels: usize = (0..12).map(|level| (look::SIZE >> level).pow(2)).sum();
         assert_eq!(image.data.unwrap().len(), pixels * 4);
+    }
+
+    #[test]
+    fn colours_survive_the_way_to_light_and_back() {
+        for value in 0..=255u8 {
+            let light = srgb_to_linear(f32::from(value) / 255.0);
+            assert_eq!((linear_to_srgb(light) * 255.0).round() as u8, value);
+        }
+        // Black and white side by side reflect half of the light: not 128.
+        assert_eq!((linear_to_srgb(0.5) * 255.0).round() as u8, 188);
     }
 
     #[test]

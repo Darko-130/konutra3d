@@ -195,6 +195,14 @@ All other eyes are CC0.
 culturalibre, “Earth”, “Gold, sparkling” and “Glowing” by Elvaerwyn, cropped and
 resized; [links](assets/licenses/MakeHuman-look.md).*
 
+## Light
+
+The figure stands in a photo studio: a warm key light, a cool fill light, a rim light
+from behind, and a room with glowing panels that lights and reflects from all sides.
+The room is computed when the program starts, there is no picture of it. Brightness is
+reduced to the screen with AgX, so that dark skin keeps its shape and light skin its
+colour. Exported figures bring no light with them.
+
 ## Hair and clothes
 
 ![Six figures in dresses](docs/dresses.jpg)

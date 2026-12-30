@@ -10,6 +10,7 @@ mod folders;
 mod language;
 mod library;
 mod library_ui;
+mod lighting;
 mod motion;
 mod scene;
 mod sculpt;
@@ -51,6 +52,7 @@ fn main() -> AppExit {
             ..default()
         })
         .add_plugins((
+            lighting::LightingPlugin,
             scene::ScenePlugin,
             sculpt::SculptPlugin,
             motion::MotionPlugin,
