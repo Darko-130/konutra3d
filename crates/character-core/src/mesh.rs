@@ -51,6 +51,12 @@ impl BaseMesh {
     /// Leaves out triangles whose three positions are all hidden. Positions and
     /// vertices stay.
     pub fn without(&self, hidden: &[bool]) -> Self {
+        self.without_any(&[hidden])
+    }
+
+    /// The same for several covers. A triangle between two of them stays, because
+    /// neither lies in front of it.
+    pub fn without_any(&self, covers: &[impl AsRef<[bool]>]) -> Self {
         let mut triangles = Vec::with_capacity(self.triangles.len());
         let parts = self.parts.iter().map(|part| {
             let first = part.first_triangle as usize;
@@ -59,8 +65,10 @@ impl BaseMesh {
                 self.triangles[first..first + part.triangle_count as usize]
                     .iter()
                     .filter(|t| {
-                        !t.iter()
-                            .all(|&v| hidden[self.vertices[v as usize].position as usize])
+                        let ids = t.map(|v| self.vertices[v as usize].position as usize);
+                        !covers
+                            .iter()
+                            .any(|hidden| ids.iter().all(|&id| hidden.as_ref()[id]))
                     }),
             );
             Part {
@@ -171,5 +179,23 @@ mod tests {
             bounds(&quad_with_seam().positions),
             ([0.0, 0.0, 0.0], [1.0, 2.0, 0.0])
         );
+    }
+
+    #[test]
+    fn only_a_single_cover_hides_a_triangle() {
+        let mut mesh = quad_with_seam();
+        mesh.parts = vec![Part {
+            name: "body".into(),
+            first_triangle: 0,
+            triangle_count: 2,
+        }];
+        let left = |covers: &[Vec<bool>]| mesh.without_any(covers).triangles.len();
+        assert_eq!(left(&[vec![true, true, true, false]]), 1);
+        // Between two garments.
+        let halves = [
+            vec![true, true, false, false],
+            vec![false, false, true, true],
+        ];
+        assert_eq!(left(&halves), 2);
     }
 }

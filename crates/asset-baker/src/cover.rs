@@ -38,13 +38,15 @@ const FACE: f32 = 0.75;
 const HEAD: f32 = 0.86;
 
 /// Sets `tucks` and replaces the preliminary `hides`. The garment has to be fitted to the base figure.
-/// With a hair texture, only its opaque areas cover something.
+/// Skin that is `bare` never counts as covered. With a hair texture, only its opaque areas cover something. Returns the way
+/// along the skin to the visible part, for every position.
 pub fn cover(
     garment: &mut GarmentMesh,
     id: Garment,
     base: &BaseMesh,
+    bare: &[bool],
     hair: Option<&GrayAlphaImage>,
-) {
+) -> Vec<f32> {
     let normals = base.normals(&base.positions);
     let surface = Surface::new(&garment.mesh, hair);
     let mut skin = vec![false; base.positions.len()];
@@ -57,7 +59,7 @@ pub fn cover(
     let mut gaps: Vec<Option<f32>> = (0..base.positions.len())
         .map(|i| {
             let (from, normal) = (base.positions[i], normals[i]);
-            if !skin[i] {
+            if !skin[i] || bare[i] {
                 return None;
             }
             let outside = surface.hit(from, normal, REACH);
@@ -125,6 +127,7 @@ pub fn cover(
         let tucked = garment.tucks.iter().map(|&(i, _)| usize::from(i));
         garment.hides = below_hair(base, &skin, &surface, tucked);
     }
+    from_border
 }
 
 /// Skin of the head that lies below hair as seen from outside, ears included.

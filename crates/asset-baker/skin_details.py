@@ -160,11 +160,13 @@ def wrinkles(body, source):
     fine = shade - blur(shade, 14)
     fine = fine - np.median(fine[body.skin])
     x, y, z = np.moveaxis(body.half, -1, 0)
-    # The photo shows short hair on the head; keep the face, ears and neck.
-    head = y > 0.6
-    hairy = smooth(0.79, 0.805, y)
-    hairy = np.maximum(hairy, (1 - smooth(0.07, 0.085, z)) * smooth(0.625, 0.65, y))
-    keep = np.where(head, 1 - np.clip(hairy, 0, 1), 0.55)
+    # The photo shows short hair on the head, also on the temples; keep the face
+    # and the neck, with wide transitions.
+    hairline = np.interp(z, [0.07, 0.10, 0.13], [0.75, 0.775, 0.80])
+    hairy = smooth(-0.035, 0.0, y - hairline)
+    side = np.interp(y, [0.66, 0.70, 0.74, 0.78], [0.055, 0.08, 0.105, 0.115])
+    hairy = np.maximum(hairy, (1 - smooth(0.0, 0.03, z - side)) * smooth(0.60, 0.66, y))
+    keep = np.where(y > 0.58, 1 - np.clip(hairy, 0, 1), 0.55 + 0.45 * smooth(0.5, 0.58, y))
     keep *= 1 - body.blob(MOUTH, [0.03, 0.013, 0.05], 0.6) * 0.7
     # Eyes that are painted on.
     keep *= 1 - body.blob(EYE, [0.021, 0.0085, 0.03], 0.7)
@@ -173,8 +175,8 @@ def wrinkles(body, source):
     # A highlight.
     keep *= 1 - body.blob([0, 0.695, 0.166], [0.02, 0.016, 0.02], 0.4)
     keep *= plain() * body.skin
-    # 0.5 changes nothing, darker is darker.
-    return 0.5 + np.clip(fine * 1.6, -0.5, 0.1) * keep
+    # 0.5 changes nothing, darker is darker. Bright spots would look like chalk.
+    return 0.5 + np.clip(fine * 1.6, -0.5, 0.035) * keep
 
 
 def liner(body, source):
@@ -229,9 +231,9 @@ def nails(body, points, rig):
                 width = {"finger": 0.0052, "toe": 0.0048}[limb] * (1.25 if number == 1 else 1.0)
                 if limb == "toe" and number == 1:
                     width = 0.0085
-                reach = width * (1.4 if limb == "finger" else 0.85)
-                shape = np.hypot(s / width, (a + reach * 0.8) / reach)
-                nail = (1 - smooth(0.85, 1.05, shape)) * smooth(0.35, 0.6, facing) * near
+                reach = width * (1.55 if limb == "finger" else 1.05)
+                shape = np.hypot(s / width, (a + reach * 0.85) / reach)
+                nail = (1 - smooth(0.94, 1.04, shape)) * smooth(0.35, 0.6, facing) * near
                 mask = np.maximum(mask, nail)
                 print(names[-1], "pixels", int((nail > 0.5).sum()), "length", round(length, 4))
     return mask * body.skin
@@ -242,12 +244,29 @@ def stubble(body, random):
     # The edge runs from the ear past the corner of the mouth to the nose.
     edge = np.interp(x, [0, 0.012, 0.026, 0.045, 0.06, 0.075], [0.682, 0.681, 0.672, 0.678, 0.70, 0.735])
     area = 1 - smooth(-0.005, 0.004, y - edge)
-    area *= smooth(0.585, 0.612, y) * smooth(0.012, 0.03, z)
+    # In front of the ear, below it along the jaw, and fading down the neck.
+    back = np.interp(y, [0.60, 0.63, 0.655, 0.675, 0.74], [0.075, 0.045, 0.030, 0.050, 0.056])
+    area *= smooth(-0.004, 0.016, z - back)
+    area *= smooth(0.585, 0.635, y)
     area *= 1 - body.blob(MOUTH, [0.031, 0.0125, 0.05], 0.75)
     area *= 1 - 0.5 * body.blob([0.022, 0.648, 0.14], [0.012, 0.012, 0.04])
-    noise = random.random((SIZE, SIZE)).astype(np.float32)
-    grain = smooth(0.35, 1.0, (noise + np.roll(noise, 1, 1)) / 1.6)
-    return area * body.skin * (0.35 + 0.65 * grain)
+    area *= body.skin
+    # Hairs in metres, because the texture is not equally fine everywhere.
+    near = (y > 0.57) & (y < 0.75) & (z > 0.01)
+    kept = Body.__new__(Body)
+    kept.place, kept.skin = body.place, body.skin & near
+    hairs = kept.spots(random, 34000, 1.0, (0.0003, 0.0005), (0.55, 1))
+    return area * (0.22 + 0.78 * hairs)
+
+
+def patches(body, random, size):
+    """Soft, irregular patches between 0 and 1, about this large in metres."""
+    waves = np.zeros((SIZE, SIZE), np.float32)
+    for _ in range(24):
+        way = random.normal(size=3)
+        way *= random.uniform(0.6, 2.2) * np.pi / size / np.linalg.norm(way)
+        waves += np.sin(body.place @ way + random.uniform(0, 2 * np.pi)).astype(np.float32)
+    return smooth(-6, 6, waves)
 
 
 def main():
@@ -269,13 +288,14 @@ def main():
     density = (0.6 + (y > 0.62) * 1.5) * (1 - lids) * plain()
     density *= 1 - body.blob(MOUTH, [0.03, 0.013, 0.05], 0.6)
     save("Moles", body.spots(random, 85, density, (0.0010, 0.0024), (0.7, 1)), folder)
-    red = np.maximum.reduce([
-        body.blob([0.040, 0.697, 0.135], [0.026, 0.022, 0.035]) * 0.8,
-        body.blob([0, 0.698, 0.162], [0.016, 0.016, 0.02]),
-        body.blob([0, 0.625, 0.147], [0.018, 0.014, 0.02]) * 0.5,
-        body.blob([0.075, 0.72, 0.03], [0.02, 0.035, 0.04]) * 0.8,
-    ])
-    save("Redness", red * (0.8 + 0.2 * random.random((SIZE, SIZE))), folder, 32)
+    # Cheeks and nose in one, uneven like real skin, and a little on the chin.
+    cheek = body.blob([0.040, 0.697, 0.135], [0.034, 0.027, 0.04])
+    bridge = body.blob([0.014, 0.702, 0.155], [0.028, 0.016, 0.028])
+    nose = body.blob([0, 0.698, 0.162], [0.02, 0.018, 0.024])
+    red = 1 - (1 - 0.75 * cheek) * (1 - 0.5 * bridge) * (1 - 0.6 * nose)
+    red = np.maximum(red, body.blob([0, 0.625, 0.147], [0.024, 0.016, 0.024]) * 0.4)
+    red *= 0.65 + 0.35 * patches(body, random, 0.012)
+    save("Redness", red, folder, 32)
     rings = body.blob([0.031, 0.7215, 0.14], [0.021, 0.0125, 0.03])
     save("DarkCircles", np.maximum(rings, body.blob([0.0165, 0.731, 0.137], [0.008, 0.012, 0.02]) * 0.7), folder)
     save("Stubble", stubble(body, random), folder, 32)

@@ -10,10 +10,16 @@ mod rig;
 mod swing;
 mod target;
 
-use character_core::{Garment, Language, Morpher, Slot, asset, morph, presets::PRESETS};
+use character_core::{
+    Character, Garment, Language, Morpher, Slot,
+    animation::Motion,
+    asset, morph,
+    presets::PRESETS,
+    skeleton::{Skeleton, Weights},
+};
 use std::{path::Path, process::ExitCode};
 
-/// Skirts are tried on by these presets.
+/// Skirts are tried on by these presets, everything else by all.
 const MOVERS: [&str; 3] = ["Woman", "Athletic woman", "Plump"];
 
 fn main() -> ExitCode {
@@ -70,7 +76,16 @@ fn bake(source: &Path, garments: &Path, output: &Path) -> Result<String, String>
         .iter()
         .filter(|preset| MOVERS.contains(&preset.name(Language::English)));
     let movers: Vec<_> = figures
-        .map(|preset| swing::Mover::new(&morpher, &preset.character()))
+        .map(|preset| {
+            swing::Mover::new(&morpher, &preset.character(), &[Motion::Walk, Motion::Run])
+        })
+        .collect();
+    let motions = [Motion::Idle, Motion::Walk, Motion::Run, Motion::Wave];
+    let all: Vec<_> = PRESETS
+        .iter()
+        .map(|preset| preset.character())
+        .chain([Character::default()])
+        .map(|character| swing::Mover::new(&morpher, &character, &motions))
         .collect();
     for (garment, id) in wardrobe.garments.iter_mut().zip(Garment::ALL) {
         if Slot::FACE.contains(&id.slot()) || matches!(id.slot(), Slot::Beard | Slot::Glasses) {
@@ -82,13 +97,30 @@ fn bake(source: &Path, garments: &Path, output: &Path) -> Result<String, String>
             .transpose()
             .map_err(|e| format!("{}: {e}", path.display()))?;
         let declared = garment.hides.clone();
-        cover::cover(garment, *id, mesh, hair.as_ref());
+        // Arms leave the armholes of a garment without sleeves when they are raised.
+        let sleeves = arms(&garment.weights, &skeleton);
+        let sleeves = sleeves.iter().filter(|&&arm| arm).count();
+        let bare = match id.slot() {
+            Slot::Top | Slot::Dress if 10 * sleeves < garment.weights.len() => {
+                arms(&skeleton.weights, &skeleton)
+            }
+            _ => vec![false; mesh.positions.len()],
+        };
+        let mut border = cover::cover(garment, *id, mesh, &bare, hair.as_ref());
         if id.is_skirt() {
             let [before, after] =
                 swing::settle(garment, &movers, mesh, &wardrobe.helpers, &skeleton);
             println!("{}: {before} spots poke through, now {after}", garment.name);
             garment.hides = declared;
-            cover::cover(garment, *id, mesh, None);
+            border = cover::cover(garment, *id, mesh, &bare, None);
+        }
+        if matches!(id.slot(), Slot::Top | Slot::Bottom | Slot::Dress) {
+            let [before, after] = swing::hide(garment, &all, mesh, &skeleton, &border);
+            println!(
+                "{}: {sleeves} of {} positions on the arms, {before} spots pass in motion, now {after}",
+                garment.name,
+                garment.weights.len()
+            );
         }
     }
     let mesh_bytes = asset::encode(mesh);
@@ -112,6 +144,19 @@ fn bake(source: &Path, garments: &Path, output: &Path) -> Result<String, String>
         wardrobe.helpers.len(),
         wardrobe_bytes.len()
     ))
+}
+
+/// Which positions mostly follow the bones of the arms, without the shoulders.
+fn arms(weights: &[Weights], skeleton: &Skeleton) -> Vec<bool> {
+    let arm = |bone: u16| {
+        let name = &skeleton.bones[usize::from(bone)].name;
+        name.starts_with("upperarm") || name.starts_with("lowerarm")
+    };
+    let share = |w: &Weights| -> f32 {
+        let pairs = w.bones.iter().zip(w.weights);
+        pairs.filter(|(bone, _)| arm(**bone)).map(|(_, w)| w).sum()
+    };
+    weights.iter().map(|w| share(w) > 0.5).collect()
 }
 
 fn read(path: &Path) -> Result<String, String> {

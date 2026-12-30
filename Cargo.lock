@@ -305,7 +305,7 @@ dependencies = [
 
 [[package]]
 name = "asset-baker"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "character-core",
  "image",
@@ -1943,7 +1943,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "character-core"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "glam",
  "image",
@@ -2274,7 +2274,7 @@ dependencies = [
 
 [[package]]
 name = "editor-app"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "base64",
  "bevy",
@@ -2675,7 +2675,7 @@ dependencies = [
 
 [[package]]
 name = "glb-export"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "character-core",
  "glam",
@@ -3404,7 +3404,7 @@ dependencies = [
 
 [[package]]
 name = "mcp-server"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "base64",
  "serde_json",

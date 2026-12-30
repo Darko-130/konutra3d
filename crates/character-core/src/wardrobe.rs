@@ -664,20 +664,23 @@ impl Wardrobe {
     /// All of this happens on the base figure, so it is the same for every body
     /// shape.
     pub fn dress(&self, base: &BaseMesh, outfit: &Outfit) -> Dressed {
-        let mut hidden = vec![false; base.positions.len()];
         // Hair has gaps, so the skin below it stays.
-        for garment in outfit.worn().filter(|garment| garment.slot() != Slot::Hair) {
+        let covers = outfit.worn().filter(|garment| garment.slot() != Slot::Hair);
+        let covers = covers.map(|garment| {
+            let mut hidden = vec![false; base.positions.len()];
             for &position in &self.get(garment).hides {
                 hidden[usize::from(position)] = true;
             }
-        }
+            hidden
+        });
+        let covers: Vec<_> = covers.collect();
         let garments = outfit.worn().map(|garment| {
             let covered = self.covered(garment, outfit);
             (garment, self.get(garment).mesh.without(&covered))
         });
         Dressed {
             garments: garments.collect(),
-            body: base.without(&hidden),
+            body: base.without_any(&covers),
         }
     }
 }

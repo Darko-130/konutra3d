@@ -1,5 +1,5 @@
 //! Lets skirts follow the legs just enough that these do not poke through when
-//! the figure walks and runs.
+//! the figure walks and runs, and hides skin that would pass other clothes.
 
 use crate::rig::{Influences, strongest};
 use character_core::{
@@ -10,7 +10,7 @@ use character_core::{
     skeleton::{Skeleton, Weights},
     wardrobe::GarmentMesh,
 };
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 const PHASES: usize = 12;
 const ROUNDS: usize = 20;
@@ -32,6 +32,13 @@ const FRONT: f32 = 0.15;
 /// Legs reach up to here and this far to the sides.
 const LEGS: [f32; 2] = [0.85, 0.25];
 
+/// Skin this close to the visible part of the body only gives way, the rest is
+/// hidden as well.
+const EDGE: f32 = 0.01;
+/// How far it gives way at most, also relative to the way to the visible part.
+const DEEPEST: f32 = 0.028;
+const STEEPEST: f32 = 2.5;
+
 /// A figure and how it is posed while it moves.
 pub struct Mover {
     figure: Figure,
@@ -39,18 +46,134 @@ pub struct Mover {
 }
 
 impl Mover {
-    pub fn new(morpher: &Morpher, character: &Character) -> Self {
+    pub fn new(morpher: &Morpher, character: &Character, motions: &[Motion]) -> Self {
         let figure = morpher.figure(character);
         let animator = Animator::new(morpher.skeleton(), &figure.joints, character);
-        let motions = [Motion::Walk, Motion::Run].into_iter();
-        let moments =
-            motions.flat_map(|motion| (0..PHASES).map(move |i| (motion, i as f32 / PHASES as f32)));
+        let moments = motions
+            .iter()
+            .flat_map(|&motion| (0..PHASES).map(move |i| (motion, i as f32 / PHASES as f32)));
         let poses = moments.map(|(motion, phase)| animator.pose(motion, phase));
         Self {
             poses: poses.collect(),
             figure,
         }
     }
+}
+
+/// Hides skin that passes a close garment in motion. Next to the visible part it
+/// gives way instead, so that no gap opens. `border` is the way along the skin to
+/// that part. Returns how many spots poked through before and after.
+pub fn hide(
+    garment: &mut GarmentMesh,
+    movers: &[Mover],
+    base: &BaseMesh,
+    skeleton: &Skeleton,
+    border: &[f32],
+) -> [usize; 2] {
+    let mesh = &garment.mesh;
+    let triangles: Vec<[usize; 3]> = mesh
+        .triangles
+        .iter()
+        .map(|t| t.map(|v| mesh.vertices[v as usize].position as usize))
+        .collect();
+    let mut hidden = vec![false; border.len()];
+    let mut tucks = vec![0.0f32; border.len()];
+    for &i in &garment.hides {
+        hidden[usize::from(i)] = true;
+    }
+    for &(i, amount) in &garment.tucks {
+        tucks[usize::from(i)] = amount;
+    }
+    let mut before = None;
+    loop {
+        let spots = spots(base, &hidden, border);
+        let hits: Vec<Vec<Hit>> = std::thread::scope(|scope| {
+            let (garment, triangles, spots, tucks) = (&*garment, &triangles, &spots, &tucks);
+            let tasks = movers.iter().map(|mover| {
+                scope.spawn(move || {
+                    let figure = &mover.figure;
+                    let fitted = garment.fit(figure);
+                    let pairs = figure.positions.iter().zip(&figure.normals).zip(tucks);
+                    let skin: Vec<[f32; 3]> = pairs
+                        .map(|((p, n), tuck)| std::array::from_fn(|x| p[x] - n[x] * tuck))
+                        .collect();
+                    let poses = mover.poses.iter().flat_map(|pose| {
+                        let positions = pose.skin(&skeleton.weights, &skin);
+                        let normals = base.normals(&positions);
+                        let body: Vec<_> = spots
+                            .iter()
+                            .map(|ids| (middle(ids, &positions), middle(ids, &normals)))
+                            .collect();
+                        poking(&body, triangles, &pose.skin(&garment.weights, &fitted))
+                    });
+                    // Farther away it is another part of the body.
+                    poses.filter(|hit| hit.depth < DEEPEST).collect()
+                })
+            });
+            let tasks: Vec<_> = tasks.collect();
+            let results = tasks.into_iter().map(|task| task.join());
+            results.map(|hits| hits.expect("no panic")).collect()
+        });
+        let count = hits.iter().map(Vec::len).sum();
+        let mut changed = false;
+        let mut deepest = HashMap::new();
+        for hit in hits.iter().flatten() {
+            for &i in &spots[hit.leg] {
+                let depth = deepest.entry(i).or_insert(0.0f32);
+                *depth = depth.max(hit.depth);
+            }
+        }
+        for (i, depth) in deepest {
+            if border[i] > EDGE && !hidden[i] {
+                hidden[i] = true;
+                changed = true;
+            }
+            // Triangles at the edge of the hidden skin are still drawn.
+            let most = DEEPEST.min(border[i] * STEEPEST);
+            let amount = (tucks[i] + depth + 0.001).min(most).max(tucks[i]);
+            changed |= amount > tucks[i];
+            tucks[i] = amount;
+        }
+        let first = *before.get_or_insert(count);
+        if !changed {
+            let all = 0..border.len();
+            let ids = all.clone().filter(|&i| hidden[i]);
+            garment.hides = ids.map(|i| i as u16).collect();
+            let deep = all.filter(|&i| tucks[i] > 0.0);
+            garment.tucks = deep.map(|i| (i as u16, tucks[i])).collect();
+            return [first, count];
+        }
+    }
+}
+
+/// Covered skin that is still drawn: corners, edges and middles of its triangles.
+fn spots(base: &BaseMesh, hidden: &[bool], border: &[f32]) -> Vec<Vec<usize>> {
+    let mut spots = BTreeSet::new();
+    for triangle in &base.triangles {
+        let mut ids = triangle.map(|v| base.vertices[v as usize].position as usize);
+        ids.sort_unstable();
+        let covered = |&i: &usize| border[i] > 0.0 && border[i].is_finite();
+        if ids.iter().all(|&i| hidden[i]) || !ids.iter().any(covered) {
+            continue;
+        }
+        let [a, b, c] = ids;
+        let all = [
+            vec![a],
+            vec![b],
+            vec![c],
+            vec![a, b],
+            vec![b, c],
+            vec![a, c],
+            vec![a, b, c],
+        ];
+        spots.extend(all.into_iter().filter(|spot| spot.iter().all(covered)));
+    }
+    spots.into_iter().collect()
+}
+
+fn middle(ids: &[usize], values: &[[f32; 3]]) -> [f32; 3] {
+    let sum = ids.iter().fold([0.0; 3], |sum, &i| add(sum, values[i]));
+    sum.map(|x| x / ids.len() as f32)
 }
 
 /// Returns how many spots poked through before and after. Skin that the garment

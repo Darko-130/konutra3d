@@ -261,7 +261,8 @@ pub fn definitions() -> Vec<Value> {
         definition_with(
             "save_figure",
             "Save the figure",
-            "Saves the figure so that Konutra3D can open it again.",
+            "Saves the figure so that Konutra3D can open it again, and lists it in the \
+             library. The folder of the library itself is created if necessary.",
             json!({ "path": file(".json"), "overwrite": overwrite }),
             &["path"],
         ),

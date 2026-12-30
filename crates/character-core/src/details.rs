@@ -63,7 +63,7 @@ details! {
     DarkCircles, false, "Dark circles", "Augenringe", Effect::Tint([0.68, 0.58, 0.66]);
     Freckles, false, "Freckles", "Sommersprossen", Effect::Tint([0.72, 0.54, 0.42]);
     Moles, false, "Moles", "Leberflecke", Effect::Tint([0.42, 0.3, 0.27]);
-    Stubble, false, "Stubble", "Bartstoppeln", paint([58, 46, 40], 0.7);
+    Stubble, false, "Stubble", "Bartstoppeln", paint([58, 46, 40], 0.85);
     Rouge, true, "Blusher", "Rouge", paint([200, 84, 88], 0.45);
     Lipstick, true, "Lipstick", "Lippenstift", paint([176, 30, 48], 0.92);
     Eyeshadow, true, "Eyeshadow", "Lidschatten", paint([104, 74, 98], 0.85);
@@ -157,6 +157,8 @@ impl Detail {
             let at = pixel as usize - start;
             let factor = factors[usize::from(share)];
             let light = f32::from(shades[at]) / MIDDLE;
+            let [r, g, b, _] = pixels[at].map(f32::from);
+            let skin = (0.3 * r + 0.59 * g + 0.11 * b) / 255.0;
             for (channel, value) in pixels[at][..3].iter_mut().enumerate() {
                 let below = f32::from(*value);
                 let above = match effect {
@@ -164,6 +166,13 @@ impl Detail {
                     Effect::Tint(tint) => below * (1.0 + (tint[channel] - 1.0) * factor),
                     Effect::Paint { .. } => {
                         let color = f32::from(amount.color[channel]) * light;
+                        let color = match self {
+                            // Hair is always darker than the skin.
+                            Self::Stubble => color.min(below * 0.4),
+                            // A thin layer that would glow on dark skin.
+                            Self::Rouge => color * (0.3 + skin).min(1.0),
+                            _ => color,
+                        };
                         below + (color - below) * factor
                     }
                 };
@@ -212,5 +221,24 @@ mod tests {
             let same = changed(detail, 80, [0; 3]) == changed(detail, 80, [250; 3]);
             assert_eq!(same, detail.default_color().is_none(), "{detail:?}");
         }
+    }
+
+    #[test]
+    fn dark_skin_gets_dark_stubble_and_no_glowing_blusher() {
+        let brightest = |detail: Detail| {
+            let plain = Look {
+                skin: [0x4a, 0x2c, 0x1e],
+                ..Default::default()
+            };
+            let mut look = plain;
+            look.details.get_mut(detail).strength = 100;
+            let [before, after] = [plain, look].map(|look| look.texture());
+            let pairs = before.chunks(4).zip(after.chunks(4));
+            let changed = pairs.filter(|(a, b)| a != b);
+            let change = changed.map(|(a, b)| i32::from(b[0]) - i32::from(a[0]));
+            change.max().unwrap()
+        };
+        assert!(brightest(Detail::Stubble) <= 0);
+        assert!((1..30).contains(&brightest(Detail::Rouge)));
     }
 }
