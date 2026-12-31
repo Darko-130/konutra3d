@@ -11,6 +11,7 @@ use crate::{
     outfit::{Garment, Outfit, Slot},
     skeleton::Weights,
 };
+use std::borrow::Cow;
 
 /// Name of the parts that take on the chosen colour. Others, like the shirt
 /// under a jacket, stay white.
@@ -44,6 +45,8 @@ const PRESSED: f32 = 0.006;
 /// distance to it.
 const FACE: f32 = 0.17;
 const BEFORE_FACE: f32 = 0.01;
+/// Parts of a hat this deep inside of the forehead do not press on hair.
+const IN_FOREHEAD: f32 = 0.003;
 /// A ponytail begins this far from the head, and slides down by this much at
 /// most to come out below a hat.
 const TAIL: f32 = 0.03;
@@ -164,24 +167,22 @@ impl Dome {
     const ROWS: usize = 24;
 
     fn new(centre: [f32; 3], hat: &BaseMesh, positions: &[[f32; 3]], skin: &[[f32; 3]]) -> Self {
+        let in_face = |i: usize| {
+            let around = (i % Self::COLUMNS) as f32 / Self::COLUMNS as f32 - 0.5;
+            around.abs() < FACE
+        };
+        let full = Self::head(centre, skin);
         let mut radii = vec![f32::INFINITY; Self::COLUMNS * Self::ROWS];
-        for triangle in &hat.triangles {
-            let [a, b, c] = triangle.map(|v| positions[hat.vertices[v as usize].position as usize]);
-            let edges = [sub(b, a), sub(c, a)];
-            // Points on the triangle, at most a centimetre apart.
-            let longest = edges.map(length).into_iter().fold(0.0, f32::max);
-            let steps = (longest / 0.01).ceil().max(1.0) as usize;
-            for i in 0..=steps {
-                for j in 0..=steps - i {
-                    let [u, v] = [i, j].map(|x| x as f32 / steps as f32);
-                    let p = std::array::from_fn(|x| a[x] + edges[0][x] * u + edges[1][x] * v);
-                    let way = sub(p, centre);
-                    let [column, row] = Self::direction(way).map(|x| x.round() as usize);
-                    let radius = &mut radii[Self::index(column, row)];
-                    *radius = radius.min(length(way));
-                }
+        sample(hat, positions, 0.01, |p| {
+            let way = sub(p, centre);
+            let [column, row] = Self::direction(way).map(|x| x.round() as usize);
+            let index = Self::index(column, row);
+            // Lining inside of the forehead is out of sight.
+            if in_face(index) && length(way) < full[index] - IN_FOREHEAD {
+                return;
             }
-        }
+            radii[index] = radii[index].min(length(way));
+        });
         // Directions lie close together at the top, so some have no point.
         for row in Self::ROWS * 3 / 4..Self::ROWS {
             let row = &mut radii[Self::index(0, row)..][..Self::COLUMNS];
@@ -212,7 +213,6 @@ impl Dome {
         for rise in [1.1, 1.2, 1.3, 1.6] {
             Self::fill(&mut radii, rise);
         }
-        let full = Self::head(centre, skin);
         let mut head = full.clone();
         Self::narrow(&mut head);
         for ((radius, head), exact) in radii.iter_mut().zip(&head).zip(exact) {
@@ -222,8 +222,7 @@ impl Dome {
         }
         // Bangs hang in front of the face, which does not give way.
         for (i, radius) in radii.iter_mut().enumerate().filter(|(i, _)| !covered[*i]) {
-            let around = (i % Self::COLUMNS) as f32 / Self::COLUMNS as f32 - 0.5;
-            if around.abs() < FACE {
+            if in_face(i) {
                 *radius = radius.max(full[i] + BEFORE_FACE);
             }
         }
@@ -331,6 +330,17 @@ impl Dome {
         limit
     }
 
+    /// 0 for what is below the hat, and rising to 1 beside it.
+    fn free(&self, p: [f32; 3]) -> f32 {
+        let [column, row] = Self::direction(sub(p, self.centre));
+        let [x, y] = [column, row].map(|x| x.floor() as usize);
+        let above = (y + 1).min(Self::ROWS - 1);
+        let open = |x, y| f32::from(u8::from(!self.covered[Self::index(x, y)]));
+        let [right, up] = [column.fract(), row.fract()];
+        (open(x, y) * (1.0 - right) + open(x + 1, y) * right) * (1.0 - up)
+            + (open(x, above) * (1.0 - right) + open(x + 1, above) * right) * up
+    }
+
     /// Moves a ponytail down as a whole until it comes out below the hat.
     fn slide_tail(&self, hair: &mut [[f32; 3]]) {
         let share = |way: [f32; 3]| {
@@ -385,6 +395,117 @@ impl Dome {
         };
         let limit = limit.min(distance) * (1.0 - free) + distance * free;
         std::array::from_fn(|axis| self.centre[axis] + way[axis] * limit / distance)
+    }
+}
+
+/// Visits points on all triangles that are at most `step` apart.
+fn sample(mesh: &BaseMesh, positions: &[[f32; 3]], step: f32, mut visit: impl FnMut([f32; 3])) {
+    for triangle in &mesh.triangles {
+        let [a, b, c] = triangle.map(|v| positions[mesh.vertices[v as usize].position as usize]);
+        let edges = [sub(b, a), sub(c, a)];
+        let longest = edges.map(length).into_iter().fold(0.0, f32::max);
+        let steps = (longest / step).ceil().max(1.0) as usize;
+        for i in 0..=steps {
+            for j in 0..=steps - i {
+                let [u, v] = [i, j].map(|x| x as f32 / steps as f32);
+                visit(std::array::from_fn(|x| {
+                    a[x] + edges[0][x] * u + edges[1][x] * v
+                }));
+            }
+        }
+    }
+}
+
+/// Front of glasses as seen from ahead: how far they reach forward.
+struct Shield {
+    corner: [f32; 2],
+    columns: usize,
+    /// Rows of cells from bottom to top; −∞ where hair is free.
+    reach: Vec<f32>,
+}
+
+impl Shield {
+    /// Side of a cell.
+    const CELL: f32 = 0.004;
+    /// Hair keeps this distance to the glasses in front of it.
+    const GAP: f32 = 0.005;
+    /// Hair is held off as far around the glasses, because its triangles are long,
+    /// and then comes back to the face by `SLOPE`.
+    const PLATEAU: f32 = 0.012;
+    const SLOPE: f32 = 0.7;
+    const MARGIN: f32 = 0.06;
+    /// Hair farther behind the front than this lies beside or behind the head.
+    const BEHIND: [f32; 2] = [0.03, 0.055];
+
+    fn new(glasses: &BaseMesh, positions: &[[f32; 3]]) -> Self {
+        let (low, high) = bounds(positions);
+        let front = high[2] - 0.045;
+        let corner = [low[0] - Self::MARGIN, low[1] - Self::MARGIN];
+        let [columns, rows] =
+            [0, 1].map(|x| ((high[x] + Self::MARGIN - corner[x]) / Self::CELL) as usize + 2);
+        let mut points = vec![f32::NEG_INFINITY; columns * rows];
+        sample(glasses, positions, Self::CELL, |p| {
+            // Not the temples, which run back to the ears.
+            if p[2] > front {
+                let [x, y] = [0, 1].map(|x| ((p[x] - corner[x]) / Self::CELL) as usize);
+                let point = &mut points[y * columns + x];
+                *point = point.max(p[2]);
+            }
+        });
+        let radius = (Self::MARGIN / Self::CELL) as usize;
+        let mut reach = vec![f32::NEG_INFINITY; points.len()];
+        for (index, &point) in points.iter().enumerate().filter(|(_, p)| p.is_finite()) {
+            let [x, y] = [index % columns, index / columns];
+            for row in y.saturating_sub(radius)..(y + radius + 1).min(rows) {
+                for column in x.saturating_sub(radius)..(x + radius + 1).min(columns) {
+                    let away = (column.abs_diff(x) as f32).hypot(row.abs_diff(y) as f32);
+                    let away = (away * Self::CELL - Self::PLATEAU).max(0.0);
+                    let cell = &mut reach[row * columns + column];
+                    *cell = cell.max(point + Self::GAP - away * Self::SLOPE);
+                }
+            }
+        }
+        Self {
+            corner,
+            columns,
+            reach,
+        }
+    }
+
+    /// Moves hair that hangs into the glasses in front of them. `sides` names the
+    /// halves of the face where it does, right one first, and `free` how much of the way it may go.
+    fn keep_in_front(&self, p: &mut [f32; 3], sides: [bool; 2], free: f32) {
+        /// Layers of hair stay in their order within this depth.
+        const LAYERS: f32 = 0.004;
+        /// A strand ends smoothly this far in the other half of the face.
+        const ACROSS: f32 = 0.03;
+        let across = match sides {
+            [true, true] => 1.0,
+            [true, false] => 1.0 - p[0] / ACROSS,
+            [false, true] => 1.0 + p[0] / ACROSS,
+            [false, false] => return,
+        };
+        let place = [0, 1].map(|x| (p[x] - self.corner[x]) / Self::CELL);
+        let rows = self.reach.len() / self.columns;
+        if place[0] < 0.0 || place[1] < 0.0 {
+            return;
+        }
+        let [x, y] = place.map(|x| x as usize);
+        if x + 1 >= self.columns || y + 1 >= rows {
+            return;
+        }
+        let [right, up] = place.map(f32::fract);
+        let at = |x: usize, y: usize| self.reach[y * self.columns + x];
+        let reach = (at(x, y) * (1.0 - right) + at(x + 1, y) * right) * (1.0 - up)
+            + (at(x, y + 1) * (1.0 - right) + at(x + 1, y + 1) * right) * up;
+        if !reach.is_finite() {
+            return;
+        }
+        let missing = reach - p[2];
+        let [near, far] = Self::BEHIND;
+        let share = ((far - missing) / (far - near)).clamp(0.0, 1.0);
+        let moved = reach + LAYERS * (-missing / LAYERS).exp().ln_1p();
+        p[2] += (moved - p[2]) * share * across.clamp(0.0, 1.0) * free;
     }
 }
 
@@ -563,22 +684,31 @@ impl Wardrobe {
                 .map(|_| TROUSERS_OVERLAP),
             _ => None,
         };
-        if garment.slot() == Slot::Hair
-            && let Some(hat) = outfit.get(Slot::Hat)
-        {
-            let made;
-            let dome = match &figure.hat {
-                Some(dome) => dome,
-                None => {
-                    made = self.dome(hat, figure);
-                    &made
+        if garment.slot() == Slot::Hair {
+            let dome = outfit.get(Slot::Hat).map(|hat| match &figure.hat {
+                Some(dome) => Cow::Borrowed(dome),
+                None => Cow::Owned(self.dome(hat, figure)),
+            });
+            if let Some(dome) = &dome {
+                if garment == Garment::Ponytail {
+                    dome.slide_tail(&mut positions);
                 }
-            };
-            if garment == Garment::Ponytail {
-                dome.slide_tail(&mut positions);
+                for p in &mut positions {
+                    *p = dome.keep_inside(*p);
+                }
             }
-            for p in &mut positions {
-                *p = dome.keep_inside(*p);
+            if let Some(glasses) = outfit.get(Slot::Glasses)
+                && let Some(sides) = garment.covers_eyes()
+            {
+                let glasses = self.get(glasses);
+                let mut worn = glasses.fit(figure);
+                glasses.move_off_the_face(&mut worn, figure);
+                let shield = Shield::new(&glasses.mesh, &worn);
+                for p in &mut positions {
+                    // Hair below the hat would come out through it.
+                    let free = dome.as_ref().map_or(1.0, |dome| dome.free(*p));
+                    shield.keep_in_front(p, sides, free);
+                }
             }
         }
         if garment.slot() == Slot::Glasses {
@@ -620,13 +750,18 @@ impl Wardrobe {
 
     /// The room for hair below a hat.
     pub(crate) fn dome(&self, hat: Garment, figure: &Figure) -> Dome {
+        // The flat cap hides too little skin to find the middle of the head.
+        let scalp = &match hat {
+            Garment::FlatCap => self.get(Garment::BaseballCap),
+            _ => self.get(hat),
+        }
+        .hides;
         let hat = self.get(hat);
-        let scalp = hat
-            .hides
+        let sum = scalp
             .iter()
-            .map(|&skin| figure.anchors[usize::from(skin)]);
-        let sum = scalp.fold([0.0; 3], add);
-        let centre = sum.map(|x| x / hat.hides.len().max(1) as f32);
+            .map(|&skin| figure.anchors[usize::from(skin)])
+            .fold([0.0; 3], add);
+        let centre = sum.map(|x| x / scalp.len().max(1) as f32);
         Dome::new(
             centre,
             &hat.mesh,
@@ -882,6 +1017,57 @@ mod tests {
                     low < before + 0.08,
                     "{hair:?} below {hat:?}: {low} {before}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn bangs_hang_in_front_of_glasses() {
+        let morpher = Morpher::embedded().unwrap();
+        for hair in Garment::of(Slot::Hair) {
+            let Some(sides) = hair.covers_eyes() else {
+                continue;
+            };
+            for glasses in Garment::of(Slot::Glasses) {
+                for hat in [None, Some(Garment::FlatCap), Some(Garment::BaseballCap)] {
+                    let mut outfit = dressed(&[hair, glasses]);
+                    if let Some(hat) = hat {
+                        outfit.wear(hat);
+                    }
+                    let mut character = PRESETS[0].character();
+                    character.outfit = outfit;
+                    let figure = morpher.figure(&character);
+                    let wardrobe = morpher.wardrobe();
+                    let lens = wardrobe.fit(glasses, &outfit, &figure);
+                    let front = bounds(&lens).1;
+                    // Per cell of 4 mm: how far the glasses reach forward.
+                    let cell = |p: [f32; 3]| [0, 1].map(|x| (p[x] / 0.004).floor() as i32);
+                    let mut reach = std::collections::HashMap::new();
+                    sample(&wardrobe.get(glasses).mesh, &lens, 0.002, |p| {
+                        if p[2] > front[2] - 0.03 {
+                            let z = reach.entry(cell(p)).or_insert(p[2]);
+                            *z = z.max(p[2]);
+                        }
+                    });
+                    let strands = wardrobe.fit(hair, &outfit, &figure);
+                    // Only the outermost layer is seen.
+                    let mut outside = std::collections::HashMap::new();
+                    sample(&wardrobe.get(hair).mesh, &strands, 0.002, |p| {
+                        // Hair far behind belongs to the sides of the head.
+                        let side = sides[usize::from(p[0] > 0.0)];
+                        let inner = p[0].abs() < 0.75 * front[0] && p[2] > front[2] - 0.03;
+                        if side && inner && reach.contains_key(&cell(p)) {
+                            let z = outside.entry(cell(p)).or_insert(p[2]);
+                            *z = z.max(p[2]);
+                        }
+                    });
+                    let behind = outside.iter().filter(|(cell, z)| **z < reach[*cell]);
+                    let [behind, all] = [behind.count(), outside.len()];
+                    assert!(
+                        behind * 5 <= all,
+                        "{hair:?} {glasses:?} {hat:?}: {behind} of {all}"
+                    );
+                }
             }
         }
     }

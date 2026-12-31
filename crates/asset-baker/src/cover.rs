@@ -14,6 +14,8 @@ const ISLAND: usize = 150;
 const BORDER: f32 = 0.018;
 /// A skirt can be looked into from below.
 const SKIRT_BORDER: f32 = 0.03;
+/// The flat cap stands off the forehead and shows its inside from the front.
+const FLAT_CAP_BORDER: f32 = 0.045;
 /// Gap between skin and garment where skin has to stay.
 const CLEARANCE: f32 = 0.007;
 /// Hair is no closed surface, so the skin stays and gives way a little more.
@@ -99,9 +101,10 @@ pub fn cover(
         Some(_) => (HAIR_CLEARANCE, 0.4),
         None => (CLEARANCE, 0.8),
     };
-    let hidden_from = match id.is_skirt() {
-        true => SKIRT_BORDER,
-        false => BORDER,
+    let hidden_from = match id {
+        Garment::FlatCap => FLAT_CAP_BORDER,
+        _ if id.is_skirt() => SKIRT_BORDER,
+        _ => BORDER,
     };
     // Ears have to fit below a hat.
     let most = match id.slot() {

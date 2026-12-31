@@ -310,6 +310,17 @@ impl Garment {
         }
     }
 
+    /// Which eyes hair hangs in front of: the right one, then the left one, both
+    /// from the figure's point of view.
+    pub(crate) fn covers_eyes(self) -> Option<[bool; 2]> {
+        match self {
+            Self::Bob | Self::LongBob | Self::Pixie | Self::Braid => Some([true, false]),
+            Self::Wild => Some([false, true]),
+            Self::StraightBangs => Some([true, true]),
+            _ => None,
+        }
+    }
+
     /// A skirt or dress, below which the legs move freely.
     pub fn is_skirt(self) -> bool {
         self.slot() == Slot::Dress

@@ -254,7 +254,7 @@ Listen sind in Damen, Herren und „Für alle“ unterteilt, aber jede Figur kan
 tragen; nur zufällige Kleidung richtet sich nach dem Geschlecht. Alles lässt sich
 kombinieren und beliebig einfärben. Nur ein Kleid und Ober- oder Unterteil ersetzen
 einander. Ein Bart hat die Farbe der Haare, bis er eine eigene bekommt. Hüte
-drücken die Haare darunter flach. Hemden unter Jacken und der Rand der
+drücken die Haare darunter flach, und lange Ponys hängen vor der Brille. Hemden unter Jacken und der Rand der
 Weihnachtsmütze bleiben weiß, Sonnenbrillen bleiben dunkel. Vorlagen ändern den
 Körper und behalten die Kleidung.
 

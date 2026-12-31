@@ -247,7 +247,7 @@ dresses, 12 tops, 10 bottoms, 4 kinds of socks and 7 pairs of shoes. The lists a
 sorted into women, men and everyone, but every figure can wear everything; only random
 clothes follow the gender. All of them can be combined and take on any colour. Only a
 dress and top or bottom replace each other. A beard keeps the colour of the hair until it gets its own. Hats flatten the
-hair below them. Shirts below jackets and the trim of the Santa hat stay white, and
+hair below them, and bangs hang in front of glasses. Shirts below jackets and the trim of the Santa hat stay white, and
 sunglasses stay dark. Presets change the body and keep the clothes.
 
 **10 of the garments are licensed under CC BY**: two beards, six hats and two pairs of
