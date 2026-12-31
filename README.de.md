@@ -208,7 +208,7 @@ Rest. Im Editor ist der Rand von Schatten weich und rötlich, auf dunkler Haut w
 
 ![Helle und dunkle Haut ohne und mit Poren, Glanz und weichen Schatten](docs/skin.jpg)
 
-*Links in jedem Paar 0.8.2, rechts diese Version.*
+*Links in jedem Paar 0.8.2, rechts 0.8.5.*
 
 Exporte enthalten die Farben von Haut, Augen und Mund als eine Textur mit 2048 × 2048
 Pixeln, die Poren als Normal-Map mit 4096 × 4096 und den Glanz als Roughness-Map mit
@@ -332,7 +332,7 @@ rutschen die Füße nicht. In Godot laufen alle außer `Jump` als Schleife.
 
 | Crate | Aufgabe |
 |---|---|
-| `character-core` | Reglerwerte, Vorlagen, Zufall, Morphing, Skelett, Bewegungen, Zonen, Undo, Dateiformat und Sprachen, ohne Bevy |
+| `character-core` | Reglerwerte, Vorlagen, Gesichtsformen, Zufall, Morphing, Skelett, Bewegungen, Zonen, Undo, Dateiformat und Sprachen, ohne Bevy |
 | `glb-export` | schreibt eine Figur als GLB |
 | `mcp-server` | Model Context Protocol für KI-Agenten, ohne Bezug zu Figuren |
 | `editor-app` | Rendering, Kamera und Oberfläche |

@@ -202,7 +202,7 @@ edge of a shadow is soft and reddish, less so on dark skin.
 
 ![Light and dark skin without and with pores, shine and soft shadows](docs/skin.jpg)
 
-*On the left of each pair 0.8.2, on the right this version.*
+*On the left of each pair 0.8.2, on the right 0.8.5.*
 
 Exports contain the colours of skin, eyes and mouth as one texture of 2048 × 2048
 pixels, the pores as a normal map of 4096 × 4096 and the shine as a roughness map of
@@ -243,8 +243,8 @@ by Mindfront and “Sunglasses” by punkduck, adapted;
 The “Clothes” tab offers 15 hairstyles, 5 beards, 9 hats, 6 pairs of glasses, 7
 dresses, 12 tops, 10 bottoms, 4 kinds of socks and 7 pairs of shoes. The lists are
 sorted into women, men and everyone, but every figure can wear everything; only random
-clothes follow the gender. All of them can be combined and take on any colour. Only a dress and top or bottom replace each
-other. A beard keeps the colour of the hair until it gets its own. Hats flatten the
+clothes follow the gender. All of them can be combined and take on any colour. Only a
+dress and top or bottom replace each other. A beard keeps the colour of the hair until it gets its own. Hats flatten the
 hair below them. Shirts below jackets and the trim of the Santa hat stay white, and
 sunglasses stay dark. Presets change the body and keep the clothes.
 
@@ -323,7 +323,7 @@ slide. In Godot all of them loop except `Jump`.
 
 | Crate | Purpose |
 |---|---|
-| `character-core` | Slider values, presets, random figures, morphing, skin and eyes, clothes, skeleton, motions, zones, undo, file format and languages, without Bevy |
+| `character-core` | Slider values, presets, shapes of the face, random figures, morphing, skin and eyes, clothes, skeleton, motions, zones, undo, file format and languages, without Bevy |
 | `glb-export` | Writes a figure as GLB |
 | `mcp-server` | Model Context Protocol for AI agents, knows nothing about figures |
 | `editor-app` | Rendering, camera and user interface |
