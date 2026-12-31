@@ -132,6 +132,8 @@ der Editor macht sie bei Bedarf neu.
 
 ## KI-Agenten
 
+Schritt für Schritt und mit Hilfe bei Problemen: [CLAUDE-CODE.de.md](CLAUDE-CODE.de.md)
+
 KI-Agenten wie Claude Code können den offenen Editor über das
 [Model Context Protocol](https://modelcontextprotocol.io) (MCP) bedienen. Du
 beschreibst eine Figur, der Agent stellt die Regler ein, sieht sich Bilder vom

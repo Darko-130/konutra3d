@@ -130,6 +130,8 @@ again when needed.
 
 ## AI agents
 
+Step by step, with help if something goes wrong: [CLAUDE-CODE.md](CLAUDE-CODE.md)
+
 AI agents such as Claude Code can use the open editor through the
 [Model Context Protocol](https://modelcontextprotocol.io) (MCP). You describe a
 figure, the agent moves the sliders, looks at pictures of the result and corrects it.
