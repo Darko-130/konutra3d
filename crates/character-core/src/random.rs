@@ -1,7 +1,7 @@
 //! Random but believable figures.
 
 use crate::{
-    Character, Detail, Eyes, Garment, Look, Param, Region, Side, Slot,
+    Character, Detail, Eyes, Garment, Look, Param, Region, Side, Slot, Style,
     expression::EXPRESSIONS,
     look::{EyeKind, SKIN_TONES},
 };
@@ -157,7 +157,15 @@ impl Character {
                 Slot::Glasses => FRAMES,
                 _ => TOPS,
             };
-            let fitting: Vec<_> = Garment::of(slot).collect();
+            let suits = |garment: &Garment| match garment.style() {
+                Style::Women => gender <= 0.0,
+                Style::Men => gender >= 0.0,
+                Style::Everyone => true,
+            };
+            let mut fitting: Vec<_> = Garment::of(slot).filter(suits).collect();
+            if fitting.is_empty() {
+                fitting.extend(Garment::of(slot));
+            }
             // Always draw, so that a choice does not change the next ones.
             let (wanted, garment, color) = (
                 random.unit() < chance(slot),
@@ -185,11 +193,7 @@ impl Character {
 
 fn value(param: Param, random: &mut Random) -> f32 {
     let spread = match param {
-        // Mostly clearly female or male, rarely in between.
-        Param::Gender => {
-            let side = if random.unit() < 0.5 { -1.0 } else { 1.0 };
-            return side * (1.0 - 0.5 * random.unit() * random.unit());
-        }
+        Param::Gender => return if random.unit() < 0.5 { -1.0 } else { 1.0 },
         // Younger adults more often than old ones.
         Param::Age => return -1.0 + 1.8 * random.unit() * random.unit(),
         Param::Height => 0.25,

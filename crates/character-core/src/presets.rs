@@ -39,7 +39,7 @@ pub const PRESETS: &[Preset] = &[
         english: "Athletic woman",
         german: "Sportlerin",
         values: &[
-            (Gender, -0.9),
+            (Gender, -1.0),
             (Age, -0.9),
             (Height, 0.15),
             (Weight, -0.2),
@@ -75,7 +75,7 @@ pub const PRESETS: &[Preset] = &[
         english: "Slim and tall",
         german: "Schlank und groß",
         values: &[
-            (Gender, 0.3),
+            (Gender, 1.0),
             (Age, -0.9),
             (Height, 0.4),
             (Weight, -0.7),
@@ -90,7 +90,7 @@ pub const PRESETS: &[Preset] = &[
         english: "Short and stocky",
         german: "Klein und kräftig",
         values: &[
-            (Gender, 0.7),
+            (Gender, 1.0),
             (Age, -0.4),
             (Height, -0.5),
             (Weight, 0.7),

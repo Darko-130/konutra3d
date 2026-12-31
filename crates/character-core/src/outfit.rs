@@ -103,6 +103,28 @@ impl Slot {
     }
 }
 
+/// Whom a garment is usually made for. Only sorts the lists; everybody can wear
+/// everything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Style {
+    Women,
+    Men,
+    Everyone,
+}
+
+impl Style {
+    pub const ALL: [Self; 3] = [Self::Women, Self::Men, Self::Everyone];
+
+    pub fn label(self, language: Language) -> &'static str {
+        let (english, german) = match self {
+            Self::Women => ("Women", "Damen"),
+            Self::Men => ("Men", "Herren"),
+            Self::Everyone => ("Everyone", "Für alle"),
+        };
+        language.pick(english, german)
+    }
+}
+
 macro_rules! garments {
     ($($name:ident, $slot:ident, $english:literal, $german:literal;)*) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -243,6 +265,49 @@ impl Garment {
     pub fn has_transparency(self) -> bool {
         // The colour type in the header of the PNG.
         matches!(self.texture()[25], 4 | 6)
+    }
+
+    pub fn style(self) -> Style {
+        match self {
+            Self::Kimono => Style::Everyone,
+            _ if self.slot() == Slot::Dress => Style::Women,
+            _ if self.slot() == Slot::Beard => Style::Men,
+            Self::Pixie
+            | Self::Bob
+            | Self::LongBob
+            | Self::Braid
+            | Self::BluntBob
+            | Self::BobWithBangs
+            | Self::InvertedBob
+            | Self::StraightBangs
+            | Self::Cloche
+            | Self::FittedTShirt
+            | Self::CropTop
+            | Self::Blouse
+            | Self::HalterTop
+            | Self::SkinnyJeans
+            | Self::Leggings
+            | Self::Skirt
+            | Self::LongSkirt
+            | Self::LaceSkirt
+            | Self::AnkleBoots
+            | Self::BalletFlats
+            | Self::StrapShoes
+            | Self::KneeSocks
+            | Self::FrillSocks
+            | Self::LegWarmers => Style::Women,
+            Self::ShortHair
+            | Self::SidePart
+            | Self::FlatCap
+            | Self::BowlerHat
+            | Self::TopHat
+            | Self::Shirt
+            | Self::PoloShirt
+            | Self::SuitJacket
+            | Self::SuitTrousers
+            | Self::LeatherShoes => Style::Men,
+            _ => Style::Everyone,
+        }
     }
 
     /// A skirt or dress, below which the legs move freely.

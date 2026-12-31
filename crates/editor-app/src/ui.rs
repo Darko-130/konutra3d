@@ -23,15 +23,22 @@ use bevy_egui::{
 };
 use character_core::{
     Character, Detail, Details, Eyes, Garment, Language, Look, Outfit, Param, Region, Side, Slot,
+    Style,
     animation::Motion,
     expression::EXPRESSIONS,
+    features::{Feature, SHAPES, Shape},
     look::{EyeKind, SKIN_TONES},
     presets::PRESETS,
 };
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 const PANEL_WIDTH: f32 = 340.0;
 const NAME_WIDTH: f32 = 100.0;
+/// Side of the pictures of ready-made shapes, in points.
+const SHAPE_SIZE: f32 = 72.0;
 /// Weakest ready-made expression.
 const LEAST_STRENGTH: f32 = 0.1;
 
@@ -769,11 +776,20 @@ fn slots(ui: &mut egui::Ui, lang: Language, outfit: &mut Outfit, slots: &[Slot])
                         if ui.selectable_label(current.is_none(), nothing).clicked() {
                             outfit.take_off(slot);
                         }
-                        for garment in Garment::of(slot) {
-                            let chosen = current == Some(garment);
-                            if ui.selectable_label(chosen, garment.label(lang)).clicked() {
-                                outfit.wear(garment);
-                                put_on = true;
+                        let sorted = Garment::of(slot).any(|g| g.style() != Style::Everyone);
+                        for style in Style::ALL {
+                            let mut garments = Garment::of(slot)
+                                .filter(|garment| garment.style() == style)
+                                .peekable();
+                            if sorted && garments.peek().is_some() {
+                                ui.weak(style.label(lang));
+                            }
+                            for garment in garments {
+                                let chosen = current == Some(garment);
+                                if ui.selectable_label(chosen, garment.label(lang)).clicked() {
+                                    outfit.wear(garment);
+                                    put_on = true;
+                                }
                             }
                         }
                     });
@@ -905,12 +921,19 @@ fn region_sliders(
             Region::General | Region::Head | Region::Gaze | Region::Lips | Region::Motion
         ))
         .show(ui, |ui| {
+            if let Some(feature) = Feature::of(region) {
+                shapes(ui, lang, character, feature);
+            }
             egui::Grid::new(region as u8)
                 .num_columns(2)
                 .min_col_width(NAME_WIDTH)
                 .show(ui, |ui| {
                     for &param in Param::ALL.iter().filter(|p| p.region() == region) {
-                        slider(ui, lang, character, editing, param);
+                        if param == Param::Gender {
+                            gender(ui, lang, character);
+                        } else {
+                            slider(ui, lang, character, editing, param);
+                        }
                         ui.end_row();
                     }
                 });
@@ -925,6 +948,93 @@ fn region_sliders(
                 character.reset_region(region);
             }
         });
+}
+
+/// Ready-made shapes of a feature. The sliders below refine them.
+fn shapes(ui: &mut egui::Ui, lang: Language, character: &mut Character, feature: Feature) {
+    let shapes: Vec<_> = feature.shapes().collect();
+    egui::Grid::new(("shapes", feature.id()))
+        .spacing([4.0, 4.0])
+        .show(ui, |ui| {
+            for row in shapes.chunks(4) {
+                for shape in row {
+                    if shape_button(ui, lang, shape, shape.is_on(character)).clicked() {
+                        shape.apply(character);
+                    }
+                }
+                ui.end_row();
+            }
+        });
+    ui.add_space(4.0);
+}
+
+fn shape_button(ui: &mut egui::Ui, lang: Language, shape: &Shape, on: bool) -> egui::Response {
+    let picture = egui::Image::new(egui::load::SizedTexture::new(
+        shape_picture(ui.ctx(), shape),
+        [SHAPE_SIZE; 2],
+    ));
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 1.0;
+        ui.spacing_mut().button_padding = egui::Vec2::ZERO;
+        let button = ui.add(egui::Button::image(picture).corner_radius(4.0));
+        if on {
+            let stroke = egui::Stroke::new(2.0, ui.visuals().selection.stroke.color);
+            let inside = egui::StrokeKind::Inside;
+            ui.painter().rect_stroke(button.rect, 4.0, stroke, inside);
+        }
+        let mut name = egui::RichText::new(shape.label(lang)).size(11.0);
+        if on {
+            name = name.strong();
+        }
+        let name = egui::Label::new(name)
+            .selectable(false)
+            .sense(egui::Sense::click());
+        let name = ui.allocate_ui([SHAPE_SIZE, 0.0].into(), |ui| {
+            ui.vertical_centered(|ui| ui.add(name)).inner
+        });
+        button | name.inner
+    })
+    .inner
+}
+
+/// Loads the pictures of all shapes when the first one is shown.
+fn shape_picture(ctx: &egui::Context, shape: &Shape) -> egui::TextureId {
+    let id = egui::Id::new("shapes");
+    let known = ctx.data(|data| data.get_temp::<Arc<Vec<egui::TextureHandle>>>(id));
+    let pictures = known.unwrap_or_else(|| {
+        let load = |shape: &Shape| {
+            let picture = image::load_from_memory(shape.picture)
+                .expect("embedded pictures are valid")
+                .into_rgb8();
+            let size = [picture.width() as usize, picture.height() as usize];
+            let picture = egui::ColorImage::from_rgb(size, &picture);
+            let name = format!("{}-{}", shape.feature.id(), shape.id);
+            ctx.load_texture(name, picture, egui::TextureOptions::LINEAR)
+        };
+        let pictures = Arc::new(SHAPES.iter().map(load).collect::<Vec<_>>());
+        ctx.data_mut(|data| data.insert_temp(id, pictures.clone()));
+        pictures
+    });
+    let same = |other: &Shape| (other.feature, other.id) == (shape.feature, shape.id);
+    let index = SHAPES.iter().position(same);
+    pictures[index.expect("shapes come from the list")].id()
+}
+
+/// Woman or man. Figures without a choice, such as a new one, are in between.
+fn gender(ui: &mut egui::Ui, lang: Language, character: &mut Character) {
+    ui.label(Param::Gender.label(lang));
+    let value = character.get(Param::Gender, Side::Left);
+    ui.horizontal(|ui| {
+        for (name, own) in [
+            (lang.pick("Female", "Weiblich"), -1.0),
+            (lang.pick("Male", "Männlich"), 1.0),
+        ] {
+            // Older files can hold any mixture.
+            if ui.radio(value * own > 0.0, name).clicked() {
+                character.set(Param::Gender, own);
+            }
+        }
+    });
 }
 
 fn slider(
@@ -951,12 +1061,6 @@ fn slider(
         Param::Age => slider
             .custom_formatter(|v, _| format!("{:.0} {}", age_in_years(v), lang.pick("yrs", "J.")))
             .custom_parser(|text| Some(value_of_age(leading_number(text)?))),
-        Param::Gender => slider
-            .custom_formatter(|v, _| {
-                let percent = (v + 1.0) * 50.0;
-                format!("{percent:.0}{}", lang.pick("% m", " % m"))
-            })
-            .custom_parser(|text| Some(leading_number(text)? / 50.0 - 1.0)),
         _ => slider
             .custom_formatter(|v, _| percent(v))
             .custom_parser(|text| Some(text.trim().parse::<f64>().ok()? / 100.0)),
@@ -996,7 +1100,7 @@ mod tests {
 
     #[test]
     fn units_are_optional_when_typing() {
-        for text in ["47", "47 yrs", "47 J.", " 47 % m", "47% m"] {
+        for text in ["47", "47 yrs", "47 J.", " 47 J. "] {
             assert_eq!(leading_number(text), Some(47.0), "{text}");
         }
         assert_eq!(leading_number("yrs"), None);

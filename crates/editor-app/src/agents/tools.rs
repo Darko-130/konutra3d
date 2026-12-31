@@ -3,8 +3,8 @@
 use super::{Editor, Outcome};
 use crate::{camera::ViewPreset, document::Message, library::stem, ui::Tab};
 use character_core::{
-    Character, Detail, Eyes, Garment, Language, Param, Region, Slot, animation::Motion,
-    expression::EXPRESSIONS, file, look::EyeKind, presets::PRESETS,
+    Character, Detail, Eyes, Garment, Language, Param, Region, Slot, Style, animation::Motion,
+    expression::EXPRESSIONS, features::Feature, file, look::EyeKind, presets::PRESETS,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -81,6 +81,14 @@ pub fn definitions() -> Vec<Value> {
     let presets: Vec<_> = PRESETS.iter().map(|preset| preset.name(EN)).collect();
     let expressions = EXPRESSIONS.iter().map(|expression| expression.id);
     let expressions: Vec<_> = [NEUTRAL].into_iter().chain(expressions).collect();
+    let features: Map<_, _> = Feature::ALL
+        .into_iter()
+        .map(|feature| {
+            let shapes: Vec<_> = feature.shapes().map(|shape| shape.id).collect();
+            let choice = json!({ "type": "string", "enum": shapes });
+            (feature.id().to_lowercase(), choice)
+        })
+        .collect();
     let motions = Motion::ALL.map(Motion::id);
     let motions: Vec<_> = [REST].into_iter().chain(motions).collect();
     vec![
@@ -168,6 +176,13 @@ pub fn definitions() -> Vec<Value> {
              clothes stay, but wrinkles follow the age.",
             json!({ "preset": { "type": "string", "enum": presets } }),
             &["preset"],
+        ),
+        definition(
+            "set_face_shape",
+            "Choose shapes for the face",
+            "Gives single features of the face a ready-made shape. The rest of the figure \
+             stays; refine the result with the sliders of change_figure.",
+            features.into(),
         ),
         definition_with(
             "set_expression",
@@ -325,10 +340,19 @@ fn options() -> Value {
         let details = Detail::ALL.iter().filter(|d| d.is_makeup() == makeup);
         details.map(|detail| detail.id()).collect()
     };
+    let usual_for = |style: Style| -> Vec<_> {
+        let garments = Garment::ALL.iter().filter(|g| g.style() == style);
+        garments.map(|garment| garment.id()).collect()
+    };
     let credited: Vec<_> = Eyes::ALL.iter().filter(|e| e.credit().is_some()).collect();
     json!({
         "sliders": sliders,
         "garments": garments,
+        "garments_usual_for": {
+            "women": usual_for(Style::Women),
+            "men": usual_for(Style::Men),
+            "note": "Everybody can wear everything.",
+        },
         "eyes": eyes,
         "garments_that_need_credit": Garment::ALL
             .iter()
@@ -464,6 +488,21 @@ impl Editor<'_, '_> {
                 figure.look = character.look;
                 figure.age_skin();
                 self.change(tool, figure)
+            }
+            "set_face_shape" => {
+                let mut chosen = false;
+                for feature in Feature::ALL {
+                    let shapes: Vec<_> = feature.shapes().map(|s| (s.id, s)).collect();
+                    let name = feature.id().to_lowercase();
+                    if let Some(shape) = arguments.choice(&name, &shapes)? {
+                        shape.apply(&mut character);
+                        chosen = true;
+                    }
+                }
+                if !chosen {
+                    return Err("Name at least one feature, such as “nose”.".into());
+                }
+                self.change(tool, character)
             }
             "set_expression" => {
                 let choices = EXPRESSIONS.iter().map(|e| (e.id, Some(e)));
@@ -640,7 +679,7 @@ mod tests {
     fn definitions_are_complete_and_unique() {
         let tools = definitions();
         let mut names: Vec<_> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names.len(), 15);
+        assert_eq!(names.len(), 16);
         for tool in &tools {
             assert_eq!(tool["inputSchema"]["type"], "object");
             for name in tool["inputSchema"]["required"].as_array().unwrap() {
@@ -649,7 +688,7 @@ mod tests {
         }
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 15);
+        assert_eq!(names.len(), 16);
     }
 
     #[test]

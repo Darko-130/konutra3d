@@ -3,7 +3,7 @@
 *[English](README.md)*
 
 Desktop-App für Linux (Wayland und X11), mit der sich menschliche 3D-Charaktere
-formen lassen. Stand: **Meilenstein 14** –
+formen lassen. Stand: **Meilenstein 15** –
 Regler für Körper und Gesicht, direktes Formen mit der Maus, Haut, Make-up und Augen, Haare und Kleidung, Gesichtsausdrücke, Vorlagen,
 Zufallsfiguren, Bewegungen, Undo, eine Bibliothek mit Bildern aller Figuren und GLB-Export mit Skelett.
 Die Oberfläche gibt es auf Englisch und Deutsch.
@@ -92,6 +92,7 @@ Alle Tastenkürzel auf einen Blick: [SHORTCUTS.de.md](SHORTCUTS.de.md)
 | „Zufall“ | Ganze Figur, nur Körper, nur Gesicht, nur Gesichtsausdruck, nur Haut und Augen oder nur Kleidung würfeln |
 | „Farben“ aus | Graue Knetfigur ohne Augenbrauen und Wimpern, nur im Editor |
 | „Kleidung“ aus | Haare und Kleidung im Editor ausblenden, etwa beim Formen |
+| Ein Bild im Reiter „Gesicht“ | Diesem Merkmal eine fertige Form geben |
 | Regler ziehen | Form ändern; Zahlen lassen sich auch eintippen |
 | Doppelklick auf einen Reglernamen | Regler zurücksetzen |
 | `Leertaste` im Reiter „Bewegung“ | Anhalten und weiterspielen |
@@ -158,6 +159,7 @@ benutzt. Die Verbindung ist dabei schon eingeschaltet.
 |---|---|
 | `get_figure`, `list_options` | Figur und alle Einstellmöglichkeiten lesen |
 | `change_figure`, `apply_preset`, `randomize`, `reset_figure` | Form, Look, Hautdetails, Make-up, Kleidung und einzelne Bewegungen des Gesichts |
+| `set_face_shape` | Fertige Formen für einzelne Merkmale des Gesichts |
 | `set_expression` | Fertige Gesichtsausdrücke |
 | `undo`, `redo` | Schritte zurücknehmen und wiederholen |
 | `set_view`, `take_picture` | Kamera, Bewegungen und Bilder für den Agenten |
@@ -169,6 +171,19 @@ Solange sie an ist, kann jedes Programm auf diesem Computer sie benutzen. Agente
 schreiben nur `.json`- und `.glb`-Dateien, für Godot auch die Importeinstellungen.
 Dateien ersetzen oder ungespeicherte Änderungen verwerfen können sie nur mit einer
 zusätzlichen Bestätigung im Aufruf; sie sind angewiesen, dich vorher zu fragen.
+
+## Gesichtsformen
+
+![Je acht Formen für Gesicht, Stirn, Nase, Lippen, Kinn und Ohren](docs/shapes.jpg)
+
+Der Reiter „Gesicht“ bietet je acht fertige Formen für Gesicht, Stirn, Nase, Lippen,
+Kinn und Ohren. Ein Klick auf ein Bild stellt nur die Regler dieses Merkmals ein, alle
+Formen lassen sich also kombinieren. Die Regler darunter verfeinern sie. Wo ein Merkmal
+sitzt, etwa die Höhe von Nase oder Ohren, bleibt gleich. Formen gelten immer für beide
+Gesichtshälften.
+
+„Geschlecht“ im Reiter „Körper“ ist eine Auswahl zwischen weiblich und männlich. Eine
+neue Figur liegt dazwischen, bis du wählst. Dateien mit einer Mischung behalten sie.
 
 ## Haut und Augen
 
@@ -232,7 +247,9 @@ Krempe“ und „Strickmütze“ von Mindfront sowie „Sonnenbrille“ von punk
 angepasst; [Links](assets/licenses/MakeHuman-clothes.md).*
 
 Der Reiter „Kleidung“ bietet 15 Frisuren, 5 Bärte, 9 Hüte, 6 Brillen, 7 Kleider,
-12 Oberteile, 10 Unterteile, 4 Arten Socken und 7 Paar Schuhe. Alles lässt sich
+12 Oberteile, 10 Unterteile, 4 Arten Socken und 7 Paar Schuhe. Die
+Listen sind in Damen, Herren und „Für alle“ unterteilt, aber jede Figur kann alles
+tragen; nur zufällige Kleidung richtet sich nach dem Geschlecht. Alles lässt sich
 kombinieren und beliebig einfärben. Nur ein Kleid und Ober- oder Unterteil ersetzen
 einander. Ein Bart hat die Farbe der Haare, bis er eine eigene bekommt. Hüte
 drücken die Haare darunter flach. Hemden unter Jacken und der Rand der

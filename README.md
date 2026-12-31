@@ -7,7 +7,7 @@ offers sliders for body and face, direct shaping with the mouse, skin, make-up a
 clothes, facial expressions, presets, random figures, motions, undo, a library with pictures of all figures, and GLB export with a skeleton. The
 user interface is available in English and German.
 
-Status: **milestone 14**.
+Status: **milestone 15**.
 
 ![Eight very different figures side by side](docs/figures.jpg)
 
@@ -90,6 +90,7 @@ All shortcuts at a glance: [SHORTCUTS.md](SHORTCUTS.md)
 | “Body” / “Face” / “Look” / “Clothes” / “Expression” / “Motion” | Switch between the tabs; the camera follows |
 | “Presets” | Use one of nine ready-made figures |
 | “Random” | Randomise the whole figure, only the body, only the face, only the expression, only skin and eyes or only the clothes |
+| A picture in the “Face” tab | Give this feature of the face a ready-made shape |
 | Drag a slider | Change the shape; numbers can also be typed in |
 | Double-click a slider name | Reset the slider |
 | `Space` in the “Motion” tab | Pause and resume |
@@ -155,6 +156,7 @@ connection switched on.
 |---|---|
 | `get_figure`, `list_options` | Read the figure and everything that can be set |
 | `change_figure`, `apply_preset`, `randomize`, `reset_figure` | Shape, look, skin details, make-up, clothes and single movements of the face |
+| `set_face_shape` | Ready-made shapes for single features of the face |
 | `set_expression` | Ready-made expressions |
 | `undo`, `redo` | Take back and repeat steps |
 | `set_view`, `take_picture` | Camera, motions, and pictures for the agent |
@@ -166,6 +168,18 @@ on, every program on this computer can use it. Agents only write `.json` and `.g
 files, for Godot also the import settings. They replace files or give up unsaved
 changes only with an extra confirmation in the call, which they are told to ask you
 for first.
+
+## Shapes of the face
+
+![Eight shapes each for face, forehead, nose, lips, chin and ears](docs/shapes.jpg)
+
+The “Face” tab offers eight ready-made shapes each for the face, forehead, nose, lips,
+chin and ears. A click on a picture sets only the sliders of this feature, so all shapes
+can be combined. The sliders below refine them. Where a feature sits, such as the height
+of nose or ears, stays as it is. Shapes always apply to both sides of the face.
+
+“Gender” in the “Body” tab is a choice between female and male. A new figure is in
+between until you choose. Files that hold a mixture keep it.
 
 ## Skin and eyes
 
@@ -227,8 +241,9 @@ by Mindfront and “Sunglasses” by punkduck, adapted;
 [links](assets/licenses/MakeHuman-clothes.md).*
 
 The “Clothes” tab offers 15 hairstyles, 5 beards, 9 hats, 6 pairs of glasses, 7
-dresses, 12 tops, 10 bottoms, 4 kinds of socks and 7 pairs of shoes. All of them can
-be combined and take on any colour. Only a dress and top or bottom replace each
+dresses, 12 tops, 10 bottoms, 4 kinds of socks and 7 pairs of shoes. The lists are
+sorted into women, men and everyone, but every figure can wear everything; only random
+clothes follow the gender. All of them can be combined and take on any colour. Only a dress and top or bottom replace each
 other. A beard keeps the colour of the hair until it gets its own. Hats flatten the
 hair below them. Shirts below jackets and the trim of the Santa hat stay white, and
 sunglasses stay dark. Presets change the body and keep the clothes.
