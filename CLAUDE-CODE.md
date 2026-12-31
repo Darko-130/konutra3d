@@ -6,7 +6,7 @@ Konutra3D has a built-in MCP server. Once connected, you describe a figure in Cl
 Code, and Claude shapes it in the open editor. You see every step in the window and can
 undo it with `Ctrl` + `Z`.
 
-You need Konutra3D 0.9.0 and [Claude Code](https://code.claude.com/docs) on the same
+You need Konutra3D 0.9.1 and [Claude Code](https://code.claude.com/docs) on the same
 computer.
 
 There are two ways. Choose **one** of them.
@@ -31,7 +31,7 @@ The next time, only steps 1, 2 and 4 are needed. To save step 2, start the AppIm
 Enter this once, with the full path to your AppImage:
 
 ```sh
-claude mcp add --scope user konutra3d -- "$HOME/Downloads/Konutra3D-0.9.0-x86_64.AppImage" --mcp
+claude mcp add --scope user konutra3d -- "$HOME/Downloads/Konutra3D-0.9.1-x86_64.AppImage" --mcp
 ```
 
 The window opens by itself the first time Claude uses a tool, with the connection

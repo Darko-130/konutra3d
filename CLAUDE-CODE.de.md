@@ -6,7 +6,7 @@ Konutra3D hat einen eingebauten MCP-Server. Ist er verbunden, beschreibst du in 
 Code eine Figur, und Claude formt sie im offenen Editor. Du siehst jeden Schritt im
 Fenster und kannst ihn mit `Strg` + `Z` rückgängig machen.
 
-Du brauchst Konutra3D 0.9.0 und [Claude Code](https://code.claude.com/docs) auf demselben
+Du brauchst Konutra3D 0.9.1 und [Claude Code](https://code.claude.com/docs) auf demselben
 Computer.
 
 Es gibt zwei Wege. Wähle **einen** davon.
@@ -31,7 +31,7 @@ AppImage mit `--allow-agents` startest.
 Das hier einmal eingeben, mit dem vollständigen Pfad zu deinem AppImage:
 
 ```sh
-claude mcp add --scope user konutra3d -- "$HOME/Downloads/Konutra3D-0.9.0-x86_64.AppImage" --mcp
+claude mcp add --scope user konutra3d -- "$HOME/Downloads/Konutra3D-0.9.1-x86_64.AppImage" --mcp
 ```
 
 Das Fenster öffnet sich von selbst, sobald Claude zum ersten Mal ein Werkzeug benutzt.
